@@ -40,6 +40,7 @@
 | `supabase_ai_persona.sql` | نسخ شخصية بو ومعرفته بالتطبيق (`ai_persona_versions`، للأدمن بس، آخر ٥٠ نسخة). تبويب "الشخصية" في اللوحة بيكتب فيه ودالة `ai-assistant` بتقرا منه. من غيره بو بيستخدم النص الافتراضي في الكود | جاهز، لسه مااتشغّلش |
 | `supabase_catalog_subjects_link.sql` ثم `supabase_catalog_units.sql` | وحدات المنهج وأترامه: `catalog_subjects.unit_label` وجدول `catalog_units` وعمود `catalog_lessons.unit_id` ودالة `get_catalog_curriculum`. **من كلود التطبيق** (انسخهم في `sql/` وشغّلهم بالترتيب بعد `supabase_catalog_lessons.sql`) | جاهز، لسه مااتشغّلوش |
 | `supabase_catalog_units_admin.sql` | view `catalog_subject_unit_stats` (عدد الوحدات والدروس اللي من غير وحدة لكل مادة) لقايمة المواد وكارت التغطية. اختياري، اللوحة بتعدّ من الجداول لو مش موجودة | جاهز، شغّله بعد ملف الوحدات |
+| `supabase_forum_v3.sql` ثم `supabase_forum_v4_kinds.sql` | تفاعلات المنتدى (`forum_reactions`، `reactions_count`، `solved_reply_id`) وأنواع المنشورات (`forum_threads.kind`: curriculum/question/discussion/tip). **من كلود التطبيق** (انسخهم في `sql/` وشغّلهم بالترتيب) | جاهز، لسه مااتشغّلوش |
 | `supabase_emails.sql` | الإيميلات | مؤجل (محتاج دومين خاص) |
 
 ملفات الأصل (`supabase_setup/forum/admin/moderation/features.sql`) في ريبو التطبيق مش هنا.

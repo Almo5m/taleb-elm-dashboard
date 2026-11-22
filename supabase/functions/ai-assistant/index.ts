@@ -94,10 +94,19 @@ async function loadSystemPrompt(admin: Admin): Promise<string> {
   return prompt;
 }
 
+// CORS: التطبيق (موبايل) مش بيحتاجه، لكن لوحة التحكم بتنادي الدالة من المتصفح (تجربة الشخصية)،
+// والمتصفح بيبعت طلب OPTIONS الأول وبيرفض الرد لو مفيش الهيدرز دي. من غيرها اللوحة بتشوف "فشل الاتصال"
+// بدل رسالة الخطأ الحقيقية. الأمان مش معتمد على الـ origin: كل طلب لازم يكون معاه توكن مستخدم صالح.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
   });
 }
 
@@ -408,6 +417,9 @@ async function loadState(admin: Admin, userId: string, now: Date) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS_HEADERS });
+  }
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'method not allowed' }, 405);
   }

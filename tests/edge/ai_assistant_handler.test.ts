@@ -386,3 +386,22 @@ Deno.test('تجربة الشخصية: مدخلات غلط بتترفض', async (
   eq(geminiCalls.length, 0, 'مفيش جوجل');
   eq((await call(base, null)).status, 401, 'من غير توكن');
 });
+
+Deno.test('CORS: لوحة التحكم (متصفح) تقدر تنادي الدالة', async () => {
+  setup();
+  const pre = await handler(new Request('http://x/', { method: 'OPTIONS', headers: { Origin: 'https://dash.example', 'Access-Control-Request-Method': 'POST' } }));
+  eq(pre.status, 200, 'preflight بيعدّي');
+  eq(pre.headers.get('Access-Control-Allow-Origin'), '*', 'origin');
+  ok(String(pre.headers.get('Access-Control-Allow-Headers')).includes('authorization'), 'authorization مسموح');
+  ok(String(pre.headers.get('Access-Control-Allow-Headers')).includes('apikey'), 'apikey مسموح');
+  eq(geminiCalls.length, 0, 'preflight مبيكلمش جوجل');
+  // كل أنواع الردود (نجاح وخطأ) فيها الهيدر، وإلا المتصفح يخفي الرد الحقيقي
+  const ok200 = await call({ message: 'س' });
+  eq(ok200.status, 200, 'نجاح');
+  const unauthorized = await handler(new Request('http://x/', { method: 'POST', body: '{}' }));
+  eq(unauthorized.status, 401, 'من غير توكن');
+  eq(unauthorized.headers.get('Access-Control-Allow-Origin'), '*', 'الخطأ كمان فيه الهيدر');
+  const bad = await handler(new Request('http://x/', { method: 'GET' }));
+  eq(bad.status, 405, 'GET');
+  eq(bad.headers.get('Access-Control-Allow-Origin'), '*', '405 كمان');
+});

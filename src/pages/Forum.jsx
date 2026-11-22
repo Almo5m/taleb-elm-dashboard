@@ -7,6 +7,9 @@ import { logAction } from '../lib/audit';
 import { fetchAll, inChunks } from '../lib/fetchAll';
 import { ROLE_STAMP, avatarColumnOf, formatCairoDateTime, uniqueValues } from '../lib/forum';
 import ReplyFeed from '../components/forum/ReplyFeed';
+import ForumStatsCard from '../components/forum/ForumStatsCard';
+import ThreadAdmin from '../components/forum/ThreadAdmin';
+import { KINDS, STATUS, STATUS_TONE, filterThreads, hasKindColumn, kindMeta, kindOf, sortThreads, subjectNames, threadStatus } from '../lib/forumKinds';
 
 // عمود صورة الكاتب في جدول الردود بيتكشف مرة واحدة من صف موجود (الجدول معرّف في ريبو التطبيق)
 let avatarColumnPromise = null;
@@ -30,6 +33,10 @@ export default function Forum() {
   const [loading, setLoading] = useState(true);
   const [gradeFilter, setGradeFilter] = useState('الكل');
   const [search, setSearch] = useState('');
+  const [kindFilter, setKindFilter] = useState('الكل');
+  const [subjectFilter, setSubjectFilter] = useState('الكل');
+  const [statusFilter, setStatusFilter] = useState('الكل');
+  const [sortMode, setSortMode] = useState('newest');
   const [expandedId, setExpandedId] = useState(null);
   const [replies, setReplies] = useState({});
   const [selected, setSelected] = useState(new Set());
@@ -90,6 +97,9 @@ export default function Forum() {
     setView('threads');
     setSearch('');
     setGradeFilter('الكل');
+    setKindFilter('الكل');
+    setSubjectFilter('الكل');
+    setStatusFilter('الكل');
     setExpandedId(id);
     if (!replies[id]) await loadReplies(id);
     setTimeout(() => document.getElementById(`thread-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -125,7 +135,8 @@ export default function Forum() {
     const { error } = await supabase.from('forum_replies').delete().eq('id', replyId);
     if (error) { toast('تعذّر حذف الرد', 'error', error); return; }
     setReplies((prev) => ({ ...prev, [threadId]: prev[threadId].filter((r) => r.id !== replyId) }));
-    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, replies_count: Math.max(0, t.replies_count - 1) } : t)));
+    // لو الرد المحذوف كان "أفضل إجابة" السيرفر بيفضّي solved_reply_id، فبنعمل نفس الشيء محليًا
+    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, replies_count: Math.max(0, t.replies_count - 1), solved_reply_id: t.solved_reply_id === replyId ? null : t.solved_reply_id } : t)));
     logAction({ adminId: me?.id, adminName: me?.name || 'مشرف', action: 'delete_reply', targetType: 'reply', targetId: replyId, details: 'حذف رد من سؤال' });
     toast('تم حذف الرد');
   };
@@ -149,15 +160,15 @@ export default function Forum() {
     toast('تم إرسال الرد');
   };
 
-  const filtered = useMemo(() => {
-    return threads
-      .filter((t) => gradeFilter === 'الكل' || t.grade === gradeFilter)
-      .filter((t) => {
-        if (!search.trim()) return true;
-        const q = search.toLowerCase();
-        return t.title.toLowerCase().includes(q) || t.body.toLowerCase().includes(q) || (t.author_name || '').toLowerCase().includes(q);
-      });
-  }, [threads, gradeFilter, search]);
+  const kindsReady = useMemo(() => hasKindColumn(threads), [threads]);
+  const subjects = useMemo(() => subjectNames(threads), [threads]);
+  const filtered = useMemo(
+    () => sortThreads(filterThreads(threads, { grade: gradeFilter, kind: kindFilter, subject: subjectFilter, status: statusFilter, query: search }), sortMode),
+    [threads, gradeFilter, kindFilter, subjectFilter, statusFilter, search, sortMode]
+  );
+
+  // منشور اتغيّر (نوعه أو أفضل إجابته) من ThreadAdmin: بنحدّث الصف المحلي بالقيم الجديدة من السيرفر
+  const patchThread = (row) => setThreads((prev) => prev.map((t) => (t.id === row.id ? { ...t, ...row } : t)));
 
   const toggleSelect = (id) => {
     setSelected((prev) => {
@@ -186,7 +197,7 @@ export default function Forum() {
 
   return (
     <div>
-      <PageHeader eyebrow={`${threads.length} سؤال في المنتدى`} title="إدارة المنتدى" />
+      <PageHeader eyebrow={`${threads.length} منشور في المنتدى`} title="إدارة المنتدى" />
 
       <div role="tablist" aria-label="عرض المنتدى" className="flex gap-2 mb-4">
         {[['threads', 'الأسئلة'], ['replies', 'آخر الردود']].map(([key, label]) => (
@@ -209,6 +220,8 @@ export default function Forum() {
 
       {view === 'threads' && (<>
 
+      <ForumStatsCard threads={threads} kindsReady={kindsReady} />
+
       <div className="card p-4 mb-4 flex flex-col md:flex-row md:flex-wrap gap-3">
         <input
           placeholder="ابحث في العناوين والأسئلة"
@@ -216,8 +229,29 @@ export default function Forum() {
           onChange={(e) => setSearch(e.target.value)}
           className="input-field md:flex-1 md:min-w-[16rem]"
         />
-        <select value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} className="input-field md:w-56">
+        <select value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} className="input-field md:w-56" aria-label="الصف">
           {grades.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        {kindsReady && (
+          <>
+            <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} className="input-field md:w-48" aria-label="النوع">
+              <option value="الكل">كل الأنواع</option>
+              {KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+            </select>
+            <select value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} className="input-field md:w-48" aria-label="المادة">
+              <option value="الكل">كل المواد</option>
+              {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input-field md:w-48" aria-label="حالة الأسئلة">
+              <option value="الكل">كل الحالات</option>
+              <option value="solved">أسئلة محلولة</option>
+              <option value="unanswered">أسئلة بدون إجابة</option>
+            </select>
+          </>
+        )}
+        <select value={sortMode} onChange={(e) => setSortMode(e.target.value)} className="input-field md:w-48" aria-label="الترتيب">
+          <option value="newest">الأحدث</option>
+          <option value="reactions">الأكثر تفاعلًا</option>
         </select>
       </div>
 
@@ -249,6 +283,8 @@ export default function Forum() {
                   />
                   <div className="flex-1 cursor-pointer min-w-0" onClick={() => toggleExpand(t.id)}>
                     <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                      {kindsReady && <Stamp tone={kindMeta(kindOf(t)).tone}>{kindMeta(kindOf(t)).label}</Stamp>}
+                      {kindsReady && threadStatus(t) && <Stamp tone={STATUS_TONE[threadStatus(t)]}>{STATUS[threadStatus(t)]}</Stamp>}
                       <Stamp tone="ink">{t.grade}</Stamp>
                       {t.track && <span className="text-xs border border-surface-line px-2 py-0.5 rounded-lg text-muted">{t.track}</span>}
                       {t.subject_name && <span className="text-xs bg-ink text-surface px-2 py-0.5 rounded-lg">{t.subject_name}</span>}
@@ -258,7 +294,7 @@ export default function Forum() {
                     <p className="text-xs text-muted mt-2">
                       {t.author_id ? (
                         <Link to={`/accounts/${t.author_id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{t.author_name}</Link>
-                      ) : t.author_name} • {formatCairoDateTime(t.created_at)} • {t.replies_count} رد
+                      ) : t.author_name} • {formatCairoDateTime(t.created_at)} • {t.replies_count} رد{kindsReady ? ` • ${Number(t.reactions_count) || 0} تفاعل` : ''}
                     </p>
                   </div>
                 </div>
@@ -269,6 +305,7 @@ export default function Forum() {
 
               {expandedId === t.id && (
                 <div className="border-t border-surface-line bg-surface p-4 space-y-2">
+                  {kindsReady && <ThreadAdmin key={`${t.id}-${t.kind}-${t.solved_reply_id}`} thread={t} onChanged={patchThread} />}
                   {!replies[t.id] || replies[t.id].length === 0 ? (
                     <p className="text-sm text-muted">مفيش ردود</p>
                   ) : (
@@ -276,6 +313,7 @@ export default function Forum() {
                       <div key={r.id} className="bg-surface-card border border-surface-line rounded-xl p-3 flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold flex items-center gap-2 flex-wrap">
+                            {t.solved_reply_id && t.solved_reply_id === r.id && <Stamp tone="forest">أفضل إجابة</Stamp>}
                             {r.author_id ? <Link to={`/accounts/${r.author_id}`} className="hover:underline">{r.author_name}</Link> : r.author_name}
                             {ROLE_STAMP[roles[r.author_id]] && <Stamp tone={ROLE_STAMP[roles[r.author_id]][0]}>{ROLE_STAMP[roles[r.author_id]][1]}</Stamp>}
                           </p>

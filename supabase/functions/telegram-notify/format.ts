@@ -49,14 +49,19 @@ function linkLine(url: string): string {
   return url ? `\n\n<a href="${escapeHtml(url).replace(/"/g, '&quot;')}">فتح في اللوحة</a>` : '';
 }
 
+const KIND_LABEL: Record<string, string> = {
+  curriculum: '📚 سؤال منهج', question: '❓ سؤال عام', discussion: '💬 نقاش', tip: '🌟 نصيحة أو تجربة',
+};
+
 export function formatForumThread(record: Record<string, unknown>, ctx: ForumContext = {}, dashboardUrl?: string | null): string {
   const e = escapeHtml;
   const lines = [
-    '💬 <b>سؤال جديد في المنتدى</b>',
+    `💬 <b>${KIND_LABEL[String(record.kind ?? '')] && record.kind !== 'question' && record.kind !== 'curriculum' ? 'منشور جديد في المنتدى' : 'سؤال جديد في المنتدى'}</b>`,
     '',
     `<b>العنوان:</b> ${e(snippet(record.title, 150))}`,
-    `<b>السائل:</b> ${e(record.author_name)}`,
+    `<b>${KIND_LABEL[String(record.kind ?? '')] && record.kind !== 'question' && record.kind !== 'curriculum' ? 'الناشر' : 'السائل'}:</b> ${e(record.author_name)}`,
   ];
+  if (KIND_LABEL[String(record.kind ?? '')]) lines.splice(2, 0, `<b>النوع:</b> ${KIND_LABEL[String(record.kind)]}`);
   const where = [record.grade, record.subject_name].filter((v) => v !== null && v !== undefined && String(v).trim() !== '');
   if (where.length) lines.push(`<b>القسم:</b> ${where.map(e).join(' · ')}`);
   lines.push('', e(snippet(record.body)));

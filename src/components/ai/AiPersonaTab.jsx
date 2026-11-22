@@ -124,8 +124,12 @@ export default function AiPersonaTab() {
     setTrying(false);
     if (error) {
       // مع كود غير 2xx الرسالة الحقيقية بتبقى في جسم الرد
-      let message = 'تعذّرت التجربة';
-      try { message = (await error.context.json())?.error || message; } catch { /* نسيب الرسالة العامة */ }
+      // FunctionsHttpError: الدالة ردّت بكود خطأ ومعاها السبب في الجسم. أي نوع تاني (FunctionsFetchError) = الطلب
+      // ماوصلش أو المتصفح منعه (CORS)، وده بيحصل لو الدالة لسه مش متنشورة بآخر نسخة
+      let message = 'تعذّر الوصول لدالة ai-assistant. انشر آخر نسخة منها (supabase functions deploy ai-assistant) وجرّب تاني';
+      if (typeof error.context?.json === 'function') {
+        try { message = (await error.context.json())?.error || 'الدالة ردّت بخطأ من غير تفاصيل'; } catch { message = 'الدالة ردّت بخطأ غير مفهوم'; }
+      }
       setResult({ error: message });
       return;
     }

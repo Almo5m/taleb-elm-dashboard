@@ -77,3 +77,14 @@ Deno.test('طول الرسالة بعيد عن حد تليجرام (٤٠٩٦)', 
   );
   ok(text.length < 4096, `الطول ${text.length}`);
 });
+
+Deno.test('رسالة منشور جديد: النوع ظاهر، والنقاش والنصيحة مش "سؤال"', () => {
+  const q = formatForumThread({ id: 'a', kind: 'curriculum', title: 'س', author_name: 'أحمد', body: 'ب', subject_name: 'كيمياء' }, {}, URL_BASE);
+  ok(q.includes('سؤال جديد في المنتدى') && q.includes('<b>النوع:</b> 📚 سؤال منهج') && q.includes('<b>السائل:</b> أحمد'));
+  const d = formatForumThread({ id: 'b', kind: 'discussion', title: 'نقاش', author_name: 'منى', body: 'ب' }, {}, URL_BASE);
+  ok(d.includes('منشور جديد في المنتدى') && !d.includes('سؤال جديد') && d.includes('<b>الناشر:</b> منى') && d.includes('💬 نقاش'));
+  const tip = formatForumThread({ id: 'c', kind: 'tip', title: 'نصيحة', author_name: 'سارة', body: 'ب' }, {}, URL_BASE);
+  ok(tip.includes('🌟 نصيحة أو تجربة') && tip.includes('الناشر'));
+  const old = formatForumThread({ id: 'd', title: 'قديم', author_name: 'كريم', body: 'ب' }, {}, URL_BASE);
+  ok(old.includes('سؤال جديد في المنتدى') && !old.includes('النوع:'), 'من غير kind الرسالة زي ما كانت');
+});

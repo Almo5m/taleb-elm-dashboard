@@ -54,6 +54,8 @@ const ACTION_TONE = {
   ai_pricing_update: 'amber',
   ai_models_update: 'amber',
   ai_persona_update: 'amber',
+  forum_kind_change: 'amber',
+  forum_unsolve: 'amber',
 };
 
 const ACTION_LABEL = {
@@ -107,6 +109,8 @@ const ACTION_LABEL = {
   ai_pricing_update: 'تعديل أسعار الموديلات',
   ai_models_update: 'تعديل موديلات بو',
   ai_persona_update: 'تعديل شخصية بو',
+  forum_kind_change: 'تغيير نوع منشور',
+  forum_unsolve: 'إلغاء أفضل إجابة',
 };
 
 export default function AuditLog() {
