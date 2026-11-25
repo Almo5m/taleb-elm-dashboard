@@ -4,6 +4,9 @@ import { supabase } from '../supabaseClient';
 import { PageHeader, Spinner, Stamp, useToast } from '../components/UI';
 import { cairoDate, DAY_MS, isMissingRelation, sumDaily } from '../lib/clientErrors';
 import { fetchAll } from '../lib/fetchAll';
+import { bucketsFromDaily, cairoDayKeys } from '../lib/signups';
+import AuditLimitNotice from '../components/AuditLimitNotice';
+import DbUsageCard from '../components/DbUsageCard';
 
 function topSubjects(threads) {
   const counts = {};
@@ -169,6 +172,7 @@ export default function Overview() {
     setLoading(true);
     const fourteenDaysAgo = new Date();
     fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 7);
+    const signupKeys = cairoDayKeys(7);
 
     const [
       usersRes,
@@ -186,11 +190,21 @@ export default function Overview() {
       supabase.from('forum_replies').select('*', { count: 'exact', head: true }),
       supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('banned', true),
       supabase.from('forum_reports').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-      supabase.from('profiles').select('created_at').gte('created_at', fourteenDaysAgo.toISOString()).order('created_at', { ascending: false }).limit(1000),
+      // تسجيلات آخر ٧ أيام بتوقيت القاهرة، متجمّعة في السيرفر (admin_signups_daily من sql/supabase_admin_scale.sql)
+      supabase.from('admin_signups_daily').select('day, signups').gte('day', signupKeys[0]),
       supabase.from('forum_threads').select('id, title, author_name, created_at').order('created_at', { ascending: false }).limit(5),
       supabase.from('forum_reports').select('id, reason, created_at').order('created_at', { ascending: false }).limit(4),
       supabase.from('forum_threads').select('subject_name').not('subject_name', 'is', null).limit(2000),
     ]);
+
+    // الـ view لسه مااتعملتش: نرجع للطريقة القديمة (تاريخ كل تسجيل آخر ٧ أيام)
+    let signupsDaily = true;
+    if (signupsRes.error && isMissingRelation(signupsRes.error)) {
+      signupsDaily = false;
+      const fallback = await supabase.from('profiles').select('created_at').gte('created_at', fourteenDaysAgo.toISOString()).order('created_at', { ascending: false }).limit(1000);
+      signupsRes.data = fallback.data;
+      signupsRes.error = fallback.error;
+    }
 
     // نطبع أي خطأ في الكونسول عشان تشخيص أسهل لو حصلت مشكلة تاني
     [usersRes, threadsRes, repliesRes, bannedRes, reportsRes, signupsRes, recentThreadsRes, recentReportsRes, subjectRowsRes].forEach((r) => {
@@ -213,11 +227,15 @@ export default function Overview() {
 
     setStats({ users: users || 0, threads: threads || 0, replies: replies || 0, banned: banned || 0, reports: reports || 0 });
 
-    const buckets = Array(7).fill(0);
-    (signups || []).forEach((s) => {
-      const diff = Math.floor((Date.now() - new Date(s.created_at).getTime()) / 86400000);
-      if (diff >= 0 && diff < 7) buckets[6 - diff]++;
-    });
+    let buckets = Array(7).fill(0);
+    if (signupsDaily) {
+      buckets = bucketsFromDaily(signups, signupKeys);
+    } else {
+      (signups || []).forEach((s) => {
+        const diff = Math.floor((Date.now() - new Date(s.created_at).getTime()) / 86400000);
+        if (diff >= 0 && diff < 7) buckets[6 - diff]++;
+      });
+    }
     setWeekly(buckets);
 
     const merged = [
@@ -264,6 +282,8 @@ export default function Overview() {
   return (
     <div>
       <PageHeader eyebrow="لوحة التحكم" title="نظرة عامة" />
+
+      <AuditLimitNotice />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-8">
         {cards.map((c) => {
@@ -472,6 +492,10 @@ export default function Overview() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="mb-5">
+        <DbUsageCard />
       </div>
     </div>
   );

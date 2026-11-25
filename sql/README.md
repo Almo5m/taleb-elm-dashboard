@@ -41,6 +41,7 @@
 | `supabase_catalog_subjects_link.sql` ثم `supabase_catalog_units.sql` | وحدات المنهج وأترامه: `catalog_subjects.unit_label` وجدول `catalog_units` وعمود `catalog_lessons.unit_id` ودالة `get_catalog_curriculum`. **من كلود التطبيق** (انسخهم في `sql/` وشغّلهم بالترتيب بعد `supabase_catalog_lessons.sql`) | جاهز، لسه مااتشغّلوش |
 | `supabase_catalog_units_admin.sql` | view `catalog_subject_unit_stats` (عدد الوحدات والدروس اللي من غير وحدة لكل مادة) لقايمة المواد وكارت التغطية. اختياري، اللوحة بتعدّ من الجداول لو مش موجودة | جاهز، شغّله بعد ملف الوحدات |
 | `supabase_forum_v3.sql` ثم `supabase_forum_v4_kinds.sql` | تفاعلات المنتدى (`forum_reactions`، `reactions_count`، `solved_reply_id`) وأنواع المنشورات (`forum_threads.kind`: curriculum/question/discussion/tip). **من كلود التطبيق** (انسخهم في `sql/` وشغّلهم بالترتيب) | جاهز، لسه مااتشغّلوش |
+| `supabase_admin_scale.sql` | اللوحة على آلاف الطلاب: فهارس البحث (`pg_trgm`)، `admin_accounts_view` و`admin_division_counts` و`admin_signups_daily`، ودوال `purge_audit_log` و`admin_table_sizes` و`admin_database_size`. بدونها صفحة الحسابات بتشتغل نسخة مبسّطة، وتصدير السجل بيشتغل لكن التصفير واستهلاك القاعدة لأ. اتجرّب على Postgres حقيقي (`npm run test:sql` بعد `npm i --no-save @electric-sql/pglite`) | جاهز، لسه مااتشغّلش |
 | `supabase_emails.sql` | الإيميلات | مؤجل (محتاج دومين خاص) |
 
 ملفات الأصل (`supabase_setup/forum/admin/moderation/features.sql`) في ريبو التطبيق مش هنا.

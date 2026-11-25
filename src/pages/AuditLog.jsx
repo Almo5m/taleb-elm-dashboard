@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { PageHeader, Spinner, Stamp, EmptyState, CopyText, useToast } from '../components/UI';
 import { exportToCsv } from '../lib/csv';
+import AuditArchiveCard from '../components/AuditArchiveCard';
 
 const ACTION_TONE = {
   ban: 'coral',
@@ -54,6 +55,7 @@ const ACTION_TONE = {
   ai_pricing_update: 'amber',
   ai_models_update: 'amber',
   ai_persona_update: 'amber',
+  audit_purge: 'coral',
   forum_kind_change: 'amber',
   forum_unsolve: 'amber',
 };
@@ -109,6 +111,7 @@ const ACTION_LABEL = {
   ai_pricing_update: 'تعديل أسعار الموديلات',
   ai_models_update: 'تعديل موديلات بو',
   ai_persona_update: 'تعديل شخصية بو',
+  audit_purge: 'تصفير سجل النشاط',
   forum_kind_change: 'تغيير نوع منشور',
   forum_unsolve: 'إلغاء أفضل إجابة',
 };
@@ -122,10 +125,11 @@ export default function AuditLog() {
   const [adminFilter, setAdminFilter] = useState('الكل');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [reloadKey]);
 
   const load = async () => {
     setLoading(true);
@@ -191,6 +195,8 @@ export default function AuditLog() {
   return (
     <div>
       <PageHeader eyebrow="شفافية وتتبّع" title="سجل النشاط" />
+
+      <AuditArchiveCard labelOf={(a) => ACTION_LABEL[a]} refreshKey={reloadKey} onPurged={() => setReloadKey((k) => k + 1)} />
 
       <div className="flex flex-wrap gap-2 mb-5">
         <input

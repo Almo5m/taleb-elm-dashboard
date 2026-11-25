@@ -1,25 +1,36 @@
-import { useMemo, useState } from 'react';
-import { BULK_ACTIONS, BULK_SCOPES, planBulkAction, scopeTargets } from '../lib/bulk';
+import { useEffect, useRef, useState } from 'react';
+import { BULK_ACTIONS, BULK_SCOPES } from '../lib/bulk';
 
-// عملية واحدة على مجموعة طلاب: تختار النطاق (المحدَّدين / المطابقين للفلتر / كل الطلاب) والإجراء،
-// وبتشوف قبل التنفيذ هيتنفّذ على كام وهيتخطّى كام. مبتلمسش الأدمن ولا المشرفين.
-export default function BulkActionsPanel({ profiles, filteredIds, selected, aiAccess, busy, onRun }) {
+// عملية واحدة على مجموعة طلاب: النطاق (المحدَّدين / المطابقين للفلتر / كل الطلاب) والإجراء.
+// الأعداد بتيجي من السيرفر (preview)، فمفيش تحميل لكل الطلاب في المتصفح. للطلاب بس، مش الأدمن ولا المشرفين.
+// preview(scope, action) => { run, skipped } : كام هيتنفّذ عليهم وكام هيتخطّى لأنهم في الحالة دي أصلًا.
+export default function BulkActionsPanel({ selectedCount, filteredCount, allCount, preview, busy, onRun }) {
   const [scope, setScope] = useState('filtered');
   const [action, setAction] = useState('ai_off');
+  const [plan, setPlan] = useState({ loading: true, run: 0, skipped: 0, failed: false });
+  const ticket = useRef(0);
 
-  const counts = useMemo(
-    () => Object.fromEntries(BULK_SCOPES.map((s) => [s.key, scopeTargets(profiles, s.key, { selected, filteredIds }).length])),
-    [profiles, selected, filteredIds]
-  );
+  const counts = { selected: selectedCount, filtered: filteredCount, all: allCount };
   // لو النطاق المختار "المحدَّدين" ومفيش تحديد، نرجع للفلتر تلقائيًا
-  const effectiveScope = scope === 'selected' && counts.selected === 0 ? 'filtered' : scope;
-  const plan = useMemo(() => {
-    const ids = scopeTargets(profiles, effectiveScope, { selected, filteredIds });
-    return planBulkAction(action, ids, profiles, aiAccess);
-  }, [profiles, effectiveScope, selected, filteredIds, action, aiAccess]);
+  const effectiveScope = scope === 'selected' && selectedCount === 0 ? 'filtered' : scope;
+
+  useEffect(() => {
+    const mine = ++ticket.current;
+    setPlan((p) => ({ ...p, loading: true, failed: false }));
+    const timer = setTimeout(async () => {
+      try {
+        const result = await preview(effectiveScope, action);
+        if (mine === ticket.current) setPlan({ loading: false, run: result.run, skipped: result.skipped, failed: false });
+      } catch {
+        if (mine === ticket.current) setPlan({ loading: false, run: 0, skipped: 0, failed: true });
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [effectiveScope, action, preview, selectedCount, filteredCount, allCount]);
 
   const actionMeta = BULK_ACTIONS.find((a) => a.key === action);
   const scopeLabel = BULK_SCOPES.find((s) => s.key === effectiveScope).label;
+  const fmt = (n) => Number(n).toLocaleString('en-US');
 
   return (
     <div className="card p-4 mb-4">
@@ -28,7 +39,7 @@ export default function BulkActionsPanel({ profiles, filteredIds, selected, aiAc
 
       <div className="flex flex-wrap gap-2 mb-3" role="radiogroup" aria-label="نطاق العملية">
         {BULK_SCOPES.map((s) => {
-          const disabled = s.key === 'selected' && counts.selected === 0;
+          const disabled = s.key === 'selected' && selectedCount === 0;
           const active = effectiveScope === s.key;
           return (
             <button
@@ -42,7 +53,7 @@ export default function BulkActionsPanel({ profiles, filteredIds, selected, aiAc
                 active ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-surface-line hover:text-ink'
               }`}
             >
-              {s.label} <span className={active ? 'text-white/70' : 'text-muted/70'}>{counts[s.key]}</span>
+              {s.label} <span className={active ? 'text-white/70' : 'text-muted/70'}>{counts[s.key] === null ? '…' : fmt(counts[s.key])}</span>
             </button>
           );
         })}
@@ -54,19 +65,23 @@ export default function BulkActionsPanel({ profiles, filteredIds, selected, aiAc
         </select>
         <button
           type="button"
-          disabled={busy || plan.ids.length === 0}
-          onClick={() => onRun({ action, ids: plan.ids, skipped: plan.skipped, scopeLabel, label: actionMeta.label, danger: actionMeta.danger })}
+          disabled={busy || plan.loading || plan.failed || plan.run === 0}
+          onClick={() => onRun({ action, scope: effectiveScope, run: plan.run, skipped: plan.skipped, scopeLabel, label: actionMeta.label, danger: actionMeta.danger })}
           className={`${actionMeta.danger ? 'btn-danger' : 'btn-primary'} !px-4 !py-2 text-sm`}
         >
-          {busy ? 'جارِ التنفيذ...' : `نفّذ على ${plan.ids.length.toLocaleString('en-US')} طالب`}
+          {busy ? 'جارِ التنفيذ...' : plan.loading ? 'بيحسب...' : `نفّذ على ${fmt(plan.run)} طالب`}
         </button>
       </div>
       <p className="text-xs text-muted mt-2">
-        {plan.ids.length === 0
-          ? 'مفيش حد محتاج الإجراء ده في النطاق ده.'
-          : plan.skipped > 0
-            ? `هيتخطّى ${plan.skipped.toLocaleString('en-US')} لأنهم في الحالة دي أصلًا.`
-            : 'مفيش حد هيتخطّى.'}
+        {plan.failed
+          ? 'تعذّر حساب العدد. جرّب تاني.'
+          : plan.loading
+            ? ' '
+            : plan.run === 0
+              ? 'مفيش حد محتاج الإجراء ده في النطاق ده.'
+              : plan.skipped > 0
+                ? `هيتخطّى ${fmt(plan.skipped)} لأنهم في الحالة دي أصلًا.`
+                : 'مفيش حد هيتخطّى.'}
       </p>
     </div>
   );

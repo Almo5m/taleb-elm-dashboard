@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:lib": "node --test \"tests/lib/*.test.mjs\"",
+    "test:sql": "node --test \"tests/sql/*.test.mjs\"",
     "test:edge": "deno test --no-lock --allow-read --allow-env --import-map=tests/edge/import_map.json tests/edge/"
   },
   "dependencies": {

@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Stamp } from './UI';
-import { SYSTEMS, distribution, divisionLabel, hasTracks } from '../lib/divisions';
+import { SYSTEMS, divisionLabel, hasTracks } from '../lib/divisions';
 
 // توزيع الطلاب: عدد لكل (نظام، صف، شعبة). أي توليفة مش من الجدول الرسمي بتظهر بلون مميّز
 // (المفروض صفر بعد supabase_division_fix.sql).
-export default function DistributionCard({ profiles, onShowInvalid }) {
+// data = distributionFromCounts(...) من أعداد السيرفر (admin_division_counts)، مش تحميل كل الطلاب.
+export default function DistributionCard({ data: d, onShowInvalid }) {
   const [open, setOpen] = useState(false);
-  const d = useMemo(() => distribution(profiles), [profiles]);
 
   return (
     <div className="card p-4 mb-4">
