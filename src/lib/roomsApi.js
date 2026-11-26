@@ -32,7 +32,7 @@ const PAGE = 50;
 
 /** مدفوعات (كل الغرف أو غرفة واحدة) مع أسماء الدافعين والمؤكّدين. بتتحمّل صفحة صفحة. */
 export async function loadPayments({ roomId = null, from = 0, size = PAGE } = {}) {
-  let query = supabase.from('room_payments').select('*').order('confirmed_at', { ascending: false }).range(from, from + size - 1);
+  let query = supabase.from('room_payments').select('*').eq('status', 'confirmed').order('confirmed_at', { ascending: false }).range(from, from + size - 1);
   if (roomId) query = query.eq('room_id', roomId);
   const { data, error } = await query;
   if (error) return { rows: [], people: {}, hasMore: false, error };

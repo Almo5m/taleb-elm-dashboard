@@ -45,4 +45,4 @@
 | `supabase_emails.sql` | الإيميلات | مؤجل (محتاج دومين خاص) |
 
 ملفات الأصل (`supabase_setup/forum/admin/moderation/features.sql`) في ريبو التطبيق مش هنا.
-| `supabase_rooms_v1.sql` | غرف المذاكرة: جداول `rooms` و`room_members` و`room_payments` و`room_invite_codes` و`room_code_attempts` ودوال الأدمن وعمود `profiles.gender` وإعدادي `rooms_control` و`rooms_limits`. **من كلود التطبيق، انسخه هنا** وشغّله قبل قسم "الغرف". الغرف بتفضل مقفولة لحد ما تشغّلها من اللوحة | لسه مااتشغّلش |
+| `supabase_rooms_v1.sql` | غرف المذاكرة: جداول `rooms` و`room_seats` و`room_members` و`room_payments` و`room_invite_codes` و`room_code_attempts` ودوال الطالب والأدمن وعمود `profiles.gender` وإعدادي `rooms_control` و`rooms_limits`. الغرف بتفضل مقفولة لحد ما تفتحها من اللوحة. `tests/lib/rooms-contract.test.mjs` بيطابق الواجهة عليه | لسه مااتشغّلش (**من كلود التطبيق**، موجود هنا في الفولدر) |

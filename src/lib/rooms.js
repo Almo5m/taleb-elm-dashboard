@@ -1,6 +1,7 @@
 // منطق غرف المذاكرة (نقي، من غير React ولا Supabase) عشان يتختبر لوحده.
-// الكتابة كلها عن طريق دوال RPC على السيرفر (الجداول عليها RLS للقراءة بس)، وأسماء الباراميترات كلها هنا في مكان واحد:
-// لو اسم في ملف supabase_rooms_v1.sql طلع مختلف، بنعدّله هنا بس.
+// الكتابة كلها عن طريق دوال RPC على السيرفر (الجداول عليها RLS للقراءة بس).
+// أسماء الدوال والباراميترات والأعمدة هنا مطابقة بالحرف لـ supabase_rooms_v1.sql (ملحق "العقد الدقيق"):
+// PostgREST بيرفض الاستدعاء لو اسم باراميتر واحد مختلف، فمتتغيّرش من غير ما تتراجع على الملف.
 
 // ---------- الحالات والأنواع ----------
 
@@ -32,12 +33,12 @@ export const ROOM_KINDS = [
 ];
 export const kindLabel = (value) => ROOM_KINDS.find((k) => k.value === value)?.label || value || '—';
 
-export const CATEGORIES = [
+export const AUDIENCES = [
   { value: 'boys', label: 'أولاد' },
   { value: 'girls', label: 'بنات' },
   { value: 'mixed', label: 'مختلطة' },
 ];
-export const categoryLabel = (value) => CATEGORIES.find((c) => c.value === value)?.label || value || '—';
+export const audienceLabel = (value) => AUDIENCES.find((c) => c.value === value)?.label || value || '—';
 
 export const PAYMENT_SCHEMES = [
   { value: 'owner_pays_all', label: 'صاحب الغرفة يدفع للكل' },
@@ -58,13 +59,13 @@ export const genderLabel = (value) => GENDERS.find((g) => g.value === value)?.la
 
 // الأدوار وحالات العضو: القيم المعروفة بالعربي، وأي قيمة تانية بتظهر زي ما هي
 const MEMBER_ROLES = { owner: 'صاحب الغرفة', member: 'عضو' };
-const MEMBER_STATUSES = { active: 'نشط', pending_payment: 'بانتظار الدفع', left: 'غادر', removed: 'اتشال' };
+const MEMBER_STATUSES = { active: 'نشط', awaiting_payment: 'بانتظار الدفع', left: 'غادر', removed: 'اتشال', banned: 'محظور' };
 export const memberRoleLabel = (value) => MEMBER_ROLES[value] || value || '—';
 export const memberStatusLabel = (value) => MEMBER_STATUSES[value] || value || '—';
 
 // ---------- أخطاء السيرفر ----------
 
-/** الدوال الإدارية بترمي خطأ شكله `FORBIDDEN: نص عربي`. بنرجّع العلامة والنص الجاهز للعرض. */
+/** الدوال بترمي خطأ شكله `FORBIDDEN: نص عربي`. بنرجّع العلامة والنص الجاهز للعرض. */
 export function parseRoomError(error) {
   const message = String(error?.message || '').trim();
   const match = message.match(/^([A-Z][A-Z_]+):\s*([\s\S]+)$/);
@@ -72,17 +73,20 @@ export function parseRoomError(error) {
   return { tag: null, text: message };
 }
 
-/** رسالة العرض: نص السيرفر لو جاي بعلامة، وإلا الرسالة الاحتياطية */
-export const roomErrorText = (error, fallback) => {
+/**
+ * PGRST202 معناه إن الاستدعاء مش مطابق لتوقيع الدالة (اسم أو نوع باراميتر)، مش إن الـSQL ماتشغّلش.
+ * الـhint فيه التوقيع الصح فبنعرضه زي ما هو.
+ */
+export const isCallMismatch = (error) => error?.code === 'PGRST202';
+
+/** رسالة العرض: نص السيرفر لو جاي بعلامة، والـhint لو الاستدعاء مش مطابق، وإلا الرسالة الاحتياطية */
+export function roomErrorText(error, fallback) {
+  if (isCallMismatch(error)) {
+    const detail = String(error.hint || error.message || '').trim();
+    return detail ? `الاستدعاء مش مطابق لتوقيع الدالة. ${detail}` : fallback;
+  }
   const { tag, text } = parseRoomError(error);
   return tag && text ? text : fallback;
-};
-
-/** الدالة مش موجودة على السيرفر (الملف لسه ماتشغّلش) */
-export function isMissingFunction(error) {
-  if (!error) return false;
-  const text = `${error.code || ''} ${error.message || ''}`.toLowerCase();
-  return error.code === 'PGRST202' || error.code === '42883' || text.includes('could not find the function');
 }
 
 // ---------- التواريخ والأرقام ----------
@@ -97,6 +101,18 @@ const DAYS_MAX = 3660;
 /** تاريخ النهاردة بتوقيت القاهرة بصيغة YYYY-MM-DD */
 export const cairoToday = (now = Date.now()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+/** نهاية يوم (23:59:59) بتوقيت القاهرة بصيغة ISO، لـ p_ends_at (timestamptz). بتراعي التوقيت الصيفي. */
+export function cairoEndOfDayIso(dateStr) {
+  for (const offset of ['+03:00', '+02:00']) {
+    const candidate = new Date(`${dateStr}T23:59:59${offset}`);
+    if (Number.isNaN(candidate.getTime())) return null;
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(candidate);
+    const get = (type) => parts.find((p) => p.type === type)?.value;
+    if (`${get('year')}-${get('month')}-${get('day')}` === dateStr && get('hour') === '23') return candidate.toISOString();
+  }
+  return null;
+}
 
 /** تاريخ ووقت بتوقيت القاهرة */
 export function formatCairoDateTime(value) {
@@ -223,17 +239,17 @@ export function limitChanges(beforeForm, afterValue) {
 
 // ---------- مدة الغرفة (مشتركة بين قبول الطلب والغرفة العامة) ----------
 
-export const emptyDuration = () => ({ duration_type: 'fixed', cycle_days: '', ends_on: '' });
+export const emptyDuration = () => ({ duration_type: 'fixed', period_days: '', ends_on: '' });
 
-/** فحص المدة. بيرجّع { error, values: { duration_type, cycle_days, ends_on } } */
+/** فحص المدة. بيرجّع { error, values: { duration_type, period_days, ends_on } } */
 export function validateDuration(form, { now = Date.now() } = {}) {
   const type = form.duration_type;
   if (!DURATION_TYPES.some((d) => d.value === type)) return { error: 'اختار نوع المدة (مؤقتة أو مستمرة)', values: null };
 
-  let cycle = null;
-  if (!isBlank(form.cycle_days)) {
-    cycle = toInt(form.cycle_days);
-    if (!Number.isInteger(cycle) || cycle < 1 || cycle > DAYS_MAX) {
+  let period = null;
+  if (!isBlank(form.period_days)) {
+    period = toInt(form.period_days);
+    if (!Number.isInteger(period) || period < 1 || period > DAYS_MAX) {
       return { error: `عدد أيام الدورة لازم يكون رقم صحيح من 1 لـ ${DAYS_MAX}`, values: null };
     }
   } else if (type === 'recurring') {
@@ -250,7 +266,12 @@ export function validateDuration(form, { now = Date.now() } = {}) {
     if (endsOn < cairoToday(now)) return { error: 'تاريخ النهاية لازم يكون النهارده أو بعده', values: null };
   }
 
-  return { error: null, values: { duration_type: type, cycle_days: cycle, ends_on: endsOn } };
+  // السيرفر بيرفض المؤقتة من غير أيام ولا تاريخ نهاية
+  if (type === 'fixed' && period === null && endsOn === null) {
+    return { error: 'حدد مدة الغرفة بالأيام أو تاريخ نهايتها', values: null };
+  }
+
+  return { error: null, values: { duration_type: type, period_days: period, ends_on: endsOn } };
 }
 
 // ---------- قبول ورفض طلب غرفة خاصة ----------
@@ -264,12 +285,12 @@ export const emptyApproveForm = (request) => ({
 export function validateApproveForm(form, { now } = {}) {
   const price = toMoney(form.total_price ?? '');
   if (isBlank(form.total_price)) return { error: 'السعر الإجمالي مطلوب', values: null };
-  if (Number.isNaN(price) || price <= 0 || price > MONEY_MAX) {
-    return { error: 'السعر لازم يكون رقم أكبر من صفر (لحد خانتين عشرية)', values: null };
+  if (Number.isNaN(price) || price > MONEY_MAX) {
+    return { error: 'السعر لازم يكون رقم موجب (لحد خانتين عشرية)', values: null };
   }
   const capacity = toInt(form.capacity ?? '');
-  if (!Number.isInteger(capacity) || capacity < 1 || capacity > COUNT_MAX) {
-    return { error: `السعة لازم تكون رقم صحيح من 1 لـ ${COUNT_MAX}`, values: null };
+  if (!Number.isInteger(capacity) || capacity < 2 || capacity > COUNT_MAX) {
+    return { error: `السعة لازم تكون رقم صحيح من 2 لـ ${COUNT_MAX}`, values: null };
   }
   const duration = validateDuration(form, { now });
   if (duration.error) return { error: duration.error, values: null };
@@ -288,40 +309,42 @@ export function validateRejectReason(text) {
 
 // ---------- غرفة عامة ----------
 
-export const PUBLIC_ROOM_LIMITS = { nameMax: 80, descriptionMax: 500, goalMax: 200 };
+export const PUBLIC_ROOM_LIMITS = { nameMin: 2, nameMax: 60, descriptionMax: 500, goalMax: 300 }; // نفس قيود جدول rooms
 
 export const emptyPublicRoomForm = () => ({
-  name: '', description: '', goal: '', category: '', min_members: '', capacity: '', total_price: '', ...emptyDuration(),
+  name: '', description: '', goal: '', audience: '', min_members: '', capacity: '', total_price: '', ...emptyDuration(),
 });
 
 export function validatePublicRoomForm(form, { now } = {}) {
   const name = (form.name || '').trim();
   if (!name) return { error: 'اسم الغرفة مطلوب', values: null };
-  if (name.length > PUBLIC_ROOM_LIMITS.nameMax) return { error: `الاسم أقصاه ${PUBLIC_ROOM_LIMITS.nameMax} حرف`, values: null };
+  if (name.length < PUBLIC_ROOM_LIMITS.nameMin || name.length > PUBLIC_ROOM_LIMITS.nameMax) {
+    return { error: `الاسم لازم يكون من ${PUBLIC_ROOM_LIMITS.nameMin} لـ ${PUBLIC_ROOM_LIMITS.nameMax} حرف`, values: null };
+  }
 
   const description = (form.description || '').trim();
   if (description.length > PUBLIC_ROOM_LIMITS.descriptionMax) return { error: `الوصف أقصاه ${PUBLIC_ROOM_LIMITS.descriptionMax} حرف`, values: null };
   const goal = (form.goal || '').trim();
   if (goal.length > PUBLIC_ROOM_LIMITS.goalMax) return { error: `الهدف أقصاه ${PUBLIC_ROOM_LIMITS.goalMax} حرف`, values: null };
 
-  if (!CATEGORIES.some((c) => c.value === form.category)) return { error: 'اختار فئة الغرفة (أولاد أو بنات أو مختلطة)', values: null };
+  if (!AUDIENCES.some((c) => c.value === form.audience)) return { error: 'اختار فئة الغرفة (أولاد أو بنات أو مختلطة)', values: null };
 
   const min = toInt(form.min_members ?? '');
   if (!Number.isInteger(min) || min < 1 || min > COUNT_MAX) return { error: 'الحد الأدنى للأعضاء لازم يكون رقم صحيح موجب', values: null };
   const capacity = toInt(form.capacity ?? '');
-  if (!Number.isInteger(capacity) || capacity < 1 || capacity > COUNT_MAX) return { error: 'السعة القصوى لازم تكون رقم صحيح موجب', values: null };
+  if (!Number.isInteger(capacity) || capacity < 2 || capacity > COUNT_MAX) return { error: 'السعة القصوى لازم تكون رقم صحيح (٢ على الأقل)', values: null };
   if (min > capacity) return { error: 'الحد الأدنى للأعضاء لازم يكون أقل من أو يساوي السعة القصوى', values: null };
 
   if (isBlank(form.total_price)) return { error: 'السعر الإجمالي مطلوب', values: null };
   const price = toMoney(form.total_price);
-  if (Number.isNaN(price) || price <= 0 || price > MONEY_MAX) return { error: 'السعر لازم يكون رقم أكبر من صفر (لحد خانتين عشرية)', values: null };
+  if (Number.isNaN(price) || price > MONEY_MAX) return { error: 'السعر لازم يكون رقم موجب (لحد خانتين عشرية)', values: null };
 
   const duration = validateDuration(form, { now });
   if (duration.error) return { error: duration.error, values: null };
 
   return {
     error: null,
-    values: { name, description: description || null, goal: goal || null, category: form.category, min_members: min, capacity, total_price: price, ...duration.values },
+    values: { name, description: description || null, goal: goal || null, audience: form.audience, min_members: min, capacity, total_price: price, ...duration.values },
   };
 }
 
@@ -331,14 +354,18 @@ export const PAYMENT_LIMITS = { referenceMax: 100, noteMax: 300 };
 
 export const emptyPaymentForm = () => ({ room_id: '', payer: null, amount: '', seats: '1', reference: '', note: '' });
 
-export function validatePaymentForm(form) {
+/** availableSeats = المقاعد غير المدفوعة في الغرفة (من النظرة العامة) لو معروفة، والسيرفر بيرفض الزيادة */
+export function validatePaymentForm(form, { availableSeats = null } = {}) {
   if (!form.room_id) return { error: 'اختار الغرفة', values: null };
   if (!form.payer?.id) return { error: 'اختار الدافع', values: null };
   if (isBlank(form.amount)) return { error: 'المبلغ مطلوب', values: null };
   const amount = toMoney(form.amount);
-  if (Number.isNaN(amount) || amount <= 0 || amount > MONEY_MAX) return { error: 'المبلغ لازم يكون رقم أكبر من صفر (لحد خانتين عشرية)', values: null };
+  if (Number.isNaN(amount) || amount > MONEY_MAX) return { error: 'المبلغ لازم يكون رقم موجب (لحد خانتين عشرية)', values: null };
   const seats = toInt(form.seats ?? '');
   if (!Number.isInteger(seats) || seats < 1 || seats > COUNT_MAX) return { error: 'عدد المقاعد لازم يكون رقم صحيح موجب', values: null };
+  if (Number.isInteger(availableSeats) && seats > availableSeats) {
+    return { error: availableSeats > 0 ? `المقاعد غير المدفوعة في الغرفة ${availableSeats} بس` : 'مفيش مقاعد غير مدفوعة في الغرفة دي', values: null };
+  }
   const reference = (form.reference || '').trim();
   if (reference.length > PAYMENT_LIMITS.referenceMax) return { error: `الرقم المرجعي أقصاه ${PAYMENT_LIMITS.referenceMax} حرف`, values: null };
   const note = (form.note || '').trim();
@@ -368,36 +395,41 @@ export function extractCodes(result) {
     .filter(Boolean);
 }
 
-export const isCodeUsed = (row) => row.usedBy !== null && row.usedBy !== undefined; // صف مُطبَّع (normalizeCodeRow)
+// الصفوف هنا مُطبَّعة (normalizeCodeRow). الكود الملغي (revoked_at) مبيتقبلش في الانضمام فمبنعتبرهوش "غير مستخدم".
+export const isCodeUsed = (row) => row.usedBy !== null && row.usedBy !== undefined;
+export const isCodeRevoked = (row) => !!row.revokedAt;
 
 export function filterCodes(rows, filter) {
   if (filter === 'used') return rows.filter(isCodeUsed);
-  if (filter === 'unused') return rows.filter((r) => !isCodeUsed(r));
+  if (filter === 'unused') return rows.filter((r) => !isCodeUsed(r) && !isCodeRevoked(r));
   return rows;
 }
 
 // ---------- كل الغرف (admin_rooms_overview) ----------
 
-const pick = (row, keys) => {
-  for (const key of keys) if (row[key] !== undefined && row[key] !== null) return row[key];
-  return null;
-};
+const numberOrNull = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 
-/** صف واحد من admin_rooms_overview بأسماء ثابتة، عشان الواجهة ماتتأثرش لو الدالة سمّت عمود بشكل تاني */
+/** صف واحد من admin_rooms_overview (الأعمدة بالحرف زي العقد) بأسماء camelCase للواجهة */
 export function normalizeOverviewRow(row) {
+  const seatsPaid = numberOrNull(row.seats_paid);
+  const seatsTotal = numberOrNull(row.seats_total);
   return {
-    id: pick(row, ['id', 'room_id']),
-    name: pick(row, ['name', 'room_name']),
-    kind: pick(row, ['kind']),
-    status: pick(row, ['status']),
-    category: pick(row, ['category']),
-    capacity: pick(row, ['capacity']),
-    activeMembers: pick(row, ['active_members', 'active_member_count', 'members_active']),
-    paidSeats: pick(row, ['paid_seats', 'seats_paid']),
-    totalSeats: pick(row, ['total_seats', 'seats_total', 'capacity']),
-    price: pick(row, ['total_price', 'price_egp', 'price']),
-    ownerName: pick(row, ['owner_name', 'owner']),
-    endsAt: pick(row, ['ends_at', 'end_date', 'ends_on']),
+    id: row.id ?? null,
+    name: row.name ?? null,
+    kind: row.kind ?? null,
+    status: row.status ?? null,
+    audience: row.audience ?? null,
+    capacity: numberOrNull(row.capacity),
+    minMembers: numberOrNull(row.min_members),
+    price: row.price_total ?? null,
+    ownerId: row.owner_id ?? null,
+    ownerName: row.owner_name ?? null,
+    activeMembers: numberOrNull(row.active_members),
+    paidSeats: seatsPaid,
+    totalSeats: seatsTotal,
+    availableSeats: seatsPaid !== null && seatsTotal !== null ? Math.max(0, seatsTotal - seatsPaid) : null,
+    endsAt: row.ends_at ?? null,
+    createdAt: row.created_at ?? null,
   };
 }
 
@@ -422,39 +454,35 @@ export const ROOMS_RPC = {
   reissueCode: 'admin_reissue_code',
 };
 
+// قبول: الباراميترات الاختيارية كلها بتتبعت. الرفض: p_room_id و p_approve و p_reject_reason بس (حسب العقد).
 export const buildApproveParams = (roomId, v) => ({
   p_room_id: roomId,
   p_approve: true,
-  p_total_price: v.total_price,
+  p_price_total: v.total_price,
   p_capacity: v.capacity,
   p_duration_type: v.duration_type,
-  p_cycle_days: v.cycle_days,
-  p_ends_on: v.ends_on,
-  p_reject_reason: null,
+  p_period_days: v.period_days,
+  p_ends_at: v.ends_on ? cairoEndOfDayIso(v.ends_on) : null,
 });
 
 export const buildRejectParams = (roomId, reason) => ({
   p_room_id: roomId,
   p_approve: false,
-  p_total_price: null,
-  p_capacity: null,
-  p_duration_type: null,
-  p_cycle_days: null,
-  p_ends_on: null,
   p_reject_reason: reason,
 });
 
+// admin_create_public_room مفيهاش قيم افتراضية، فكل الباراميترات بتتبعت (null مسموح)
 export const buildCreatePublicParams = (v) => ({
   p_name: v.name,
   p_description: v.description,
   p_goal: v.goal,
-  p_category: v.category,
+  p_audience: v.audience,
   p_min_members: v.min_members,
   p_capacity: v.capacity,
   p_duration_type: v.duration_type,
-  p_cycle_days: v.cycle_days,
-  p_ends_on: v.ends_on,
-  p_total_price: v.total_price,
+  p_period_days: v.period_days,
+  p_ends_at: v.ends_on ? cairoEndOfDayIso(v.ends_on) : null,
+  p_price_total: v.total_price,
 });
 
 export const buildSetStatusParams = (roomId, status) => ({ p_room_id: roomId, p_status: status });
@@ -464,57 +492,58 @@ export const buildConfirmPaymentParams = (v) => ({
   p_payer_id: v.payer_id,
   p_amount: v.amount,
   p_seats: v.seats,
-  p_reference: v.reference,
+  p_external_ref: v.reference,
   p_note: v.note,
 });
 
-export const buildReissueParams = (code) => ({ p_code: normalizeInviteCode(code) });
+export const buildReissueParams = (codeId) => ({ p_code_id: codeId });
 
 // ---------- مراقبة محاولات الأكواد الغلط ----------
 
-/** تجميع محاولات الكود حسب الطالب، الأكتر محاولات الأول */
+/** تجميع محاولات الكود الغلط حسب الطالب، الأكتر محاولات الأول */
 export function groupAttempts(rows) {
   const byUser = new Map();
   for (const row of rows) {
     const key = row.user_id;
-    if (!key) continue;
+    if (!key || row.success !== false) continue; // المحاولات الغلط بس
     const entry = byUser.get(key) || { userId: key, count: 0, last: null };
     entry.count += 1;
-    if (!entry.last || (row.created_at && row.created_at > entry.last)) entry.last = row.created_at || entry.last;
+    if (!entry.last || (row.attempted_at && row.attempted_at > entry.last)) entry.last = row.attempted_at || entry.last;
     byUser.set(key, entry);
   }
   return [...byUser.values()].sort((a, b) => b.count - a.count || String(b.last).localeCompare(String(a.last)));
 }
 
-// ---------- صفوف الجداول (قراءة) بأسماء ثابتة ----------
+// ---------- صفوف الجداول (قراءة): الأعمدة بالحرف زي العقد ----------
 
 export const normalizePayment = (row) => ({
-  id: pick(row, ['id']),
-  roomId: pick(row, ['room_id']),
-  payerId: pick(row, ['payer_id', 'user_id']),
-  amount: pick(row, ['amount', 'amount_egp']),
-  seats: pick(row, ['seats', 'seat_count']),
-  reference: pick(row, ['reference', 'reference_no']),
-  note: pick(row, ['note']),
-  confirmedBy: pick(row, ['confirmed_by']),
-  confirmedAt: pick(row, ['confirmed_at', 'created_at']),
-  provider: pick(row, ['provider']),
+  id: row.id ?? null,
+  roomId: row.room_id ?? null,
+  payerId: row.payer_id ?? null,
+  amount: row.amount ?? null,
+  seats: row.seats_count ?? null,
+  reference: row.external_ref ?? null,
+  note: row.note ?? null,
+  confirmedBy: row.confirmed_by ?? null,
+  confirmedAt: row.confirmed_at ?? null,
+  provider: row.provider ?? null,
 });
 
 export const normalizeMember = (row) => ({
-  id: pick(row, ['id']) ?? `${row.room_id}:${row.user_id}`,
-  userId: pick(row, ['user_id']),
-  role: pick(row, ['role']),
-  status: pick(row, ['status']),
-  joinedAt: pick(row, ['joined_at', 'created_at']),
+  id: `${row.room_id}:${row.user_id}`, // المفتاح الأساسي مركّب (room_id, user_id)
+  userId: row.user_id ?? null,
+  role: row.role ?? null,
+  status: row.status ?? null,
+  joinedAt: row.joined_at ?? null,
 });
 
 export const normalizeCodeRow = (row) => ({
-  key: pick(row, ['id']) ?? row.code,
-  code: pick(row, ['code']),
-  issuedTo: pick(row, ['issued_to']),
-  usedBy: pick(row, ['used_by']),
-  usedAt: pick(row, ['used_at']),
+  id: row.id ?? null,
+  code: row.code ?? null,
+  issuedTo: row.issued_to ?? null,
+  usedBy: row.used_by ?? null,
+  usedAt: row.used_at ?? null,
+  revokedAt: row.revoked_at ?? null,
 });
 
 export const PROVIDER_LABELS = { manual: 'يدوي', google_play: 'جوجل بلاي' };

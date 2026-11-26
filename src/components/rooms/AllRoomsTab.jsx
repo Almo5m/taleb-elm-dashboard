@@ -1,30 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EmptyState, Spinner, useToast } from '../UI';
+import { EmptyState, Spinner } from '../UI';
 import { formatEgp } from '../../lib/aiPlans';
 import { loadRoomsOverview } from '../../lib/roomsApi';
-import { ROOM_KINDS, ROOM_STATUSES, categoryLabel, filterRooms, formatCairoDateTime, isMissingFunction, kindLabel } from '../../lib/rooms';
+import { ROOM_KINDS, ROOM_STATUSES, audienceLabel, filterRooms, formatCairoDateTime, kindLabel } from '../../lib/rooms';
 import RoomDetail from './RoomDetail';
 import RoomStatusBadge from './RoomStatusBadge';
-import RoomsSetupNotice from './RoomsSetupNotice';
+import RoomsLoadError from './RoomsLoadError';
 
 // كل الغرف من admin_rooms_overview بفلتر الحالة والنوع. الغرفة المفتوحة في الرابط (?room=) عشان تتشارك.
 export default function AllRoomsTab() {
-  const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const [state, setState] = useState({ loading: true, rooms: [], missing: false });
+  const [state, setState] = useState({ loading: true, rooms: [], error: null });
   const [filters, setFilters] = useState({ status: 'all', kind: 'all', query: '' });
 
   const load = useCallback(async () => {
     const { rooms, error } = await loadRoomsOverview();
-    if (error) {
-      const missing = isMissingFunction(error);
-      if (!missing) toast('تعذّر تحميل الغرف', 'error', error);
-      setState({ loading: false, rooms: [], missing });
-      return;
-    }
-    setState({ loading: false, rooms, missing: false });
-  }, [toast]);
+    if (error) { setState({ loading: false, rooms: [], error }); return; }
+    setState({ loading: false, rooms, error: null });
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
@@ -34,7 +28,7 @@ export default function AllRoomsTab() {
   const selected = state.rooms.find((r) => String(r.id) === openId);
 
   if (state.loading) return <Spinner />;
-  if (state.missing) return <RoomsSetupNotice />;
+  if (state.error) return <RoomsLoadError error={state.error} onRetry={load} title="تعذّر تحميل الغرف" />;
   if (selected) return <RoomDetail room={selected} onBack={() => open(null)} onChanged={load} />;
 
   return (
@@ -69,7 +63,7 @@ export default function AllRoomsTab() {
                   </td>
                   <td className="py-2.5 px-3">{kindLabel(r.kind)}</td>
                   <td className="py-2.5 px-3"><RoomStatusBadge status={r.status} /></td>
-                  <td className="py-2.5 px-3">{categoryLabel(r.category)}</td>
+                  <td className="py-2.5 px-3">{audienceLabel(r.audience)}</td>
                   <td className="py-2.5 px-3">{r.capacity ?? '—'}</td>
                   <td className="py-2.5 px-3">{r.activeMembers ?? '—'}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.paidSeats ?? '—'} / {r.totalSeats ?? '—'}</td>

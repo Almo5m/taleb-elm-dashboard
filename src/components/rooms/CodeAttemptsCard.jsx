@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../supabaseClient';
 import { useToast } from '../UI';
-import { isMissingRelation } from '../../lib/clientErrors';
 import { fetchProfileMap, personLabel } from '../../lib/roomsApi';
 import { formatCairoDateTime, groupAttempts } from '../../lib/rooms';
 
@@ -10,32 +9,29 @@ const SAMPLE = 500;
 // مراقبة: مين بيحاول أكواد غلط كتير (آخر 500 محاولة). مفيد لو حد بيخمّن الأكواد.
 export default function CodeAttemptsCard() {
   const toast = useToast();
-  const [state, setState] = useState({ loading: true, missing: false, rows: [], names: {} });
+  const [state, setState] = useState({ loading: true, rows: [], names: {} });
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const { data, error } = await supabase.from('room_code_attempts').select('*').order('created_at', { ascending: false }).limit(SAMPLE);
+      const { data, error } = await supabase.from('room_code_attempts').select('user_id, success, attempted_at').eq('success', false).order('attempted_at', { ascending: false }).limit(SAMPLE);
       if (!active) return;
       if (error) {
-        if (isMissingRelation(error)) { setState({ loading: false, missing: true, rows: [], names: {} }); return; }
         toast('تعذّر تحميل محاولات الأكواد', 'error', error);
-        setState({ loading: false, missing: false, rows: [], names: {} });
+        setState({ loading: false, rows: [], names: {} });
         return;
       }
       const grouped = groupAttempts(data || []).slice(0, 15);
       const { map } = await fetchProfileMap(grouped.map((g) => g.userId));
-      if (active) setState({ loading: false, missing: false, rows: grouped, names: map });
+      if (active) setState({ loading: false, rows: grouped, names: map });
     })();
     return () => { active = false; };
   }, [toast]);
 
-  if (state.missing) return null;
-
   return (
     <div className="card p-5">
       <p className="font-messiri font-bold mb-1">محاولات الأكواد</p>
-      <p className="text-xs text-muted mb-3">الطلاب الأكتر محاولات في آخر {SAMPLE} محاولة مسجّلة.</p>
+      <p className="text-xs text-muted mb-3">الطلاب الأكتر محاولات كود غلط في آخر {SAMPLE} محاولة غلط مسجّلة.</p>
       {state.loading ? (
         <p className="text-sm text-muted">جارِ التحميل...</p>
       ) : state.rows.length === 0 ? (

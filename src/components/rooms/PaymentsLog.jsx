@@ -1,24 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState, Spinner, useToast } from '../UI';
-import { isMissingRelation } from '../../lib/clientErrors';
 import { loadPayments } from '../../lib/roomsApi';
 import PaymentsTable from './PaymentsTable';
 
 // سجل المدفوعات (الأحدث الأول) لكل الغرف أو لغرفة واحدة، بيتحمّل ٥٠ في المرة.
 export default function PaymentsLog({ roomId = null, roomNames = null, refreshKey = 0 }) {
   const toast = useToast();
-  const [state, setState] = useState({ loading: true, rows: [], people: {}, hasMore: false, missing: false });
+  const [state, setState] = useState({ loading: true, rows: [], people: {}, hasMore: false });
   const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true }));
     const res = await loadPayments({ roomId });
     if (res.error) {
-      if (!isMissingRelation(res.error)) toast('تعذّر تحميل سجل المدفوعات', 'error', res.error);
-      setState({ loading: false, rows: [], people: {}, hasMore: false, missing: isMissingRelation(res.error) });
+      toast('تعذّر تحميل سجل المدفوعات', 'error', res.error);
+      setState({ loading: false, rows: [], people: {}, hasMore: false });
       return;
     }
-    setState({ loading: false, rows: res.rows, people: res.people, hasMore: res.hasMore, missing: false });
+    setState({ loading: false, rows: res.rows, people: res.people, hasMore: res.hasMore });
   }, [roomId, toast]);
 
   useEffect(() => { load(); }, [load, refreshKey]);
@@ -32,7 +31,6 @@ export default function PaymentsLog({ roomId = null, roomNames = null, refreshKe
   };
 
   if (state.loading) return <Spinner />;
-  if (state.missing) return null;
   if (state.rows.length === 0) return <EmptyState icon="◇" title="مفيش مدفوعات متأكدة لسه" />;
 
   return (

@@ -5,13 +5,16 @@ import { logAction } from '../../lib/audit';
 import { formatEgp } from '../../lib/aiPlans';
 import { callRoomRpc } from '../../lib/roomsApi';
 import {
-  CONFIRM_STATUSES, ROOMS_RPC, SETTABLE_STATUSES, buildSetStatusParams, categoryLabel, formatCairoDateTime, isMissingFunction,
+  CONFIRM_STATUSES, ROOMS_RPC, SETTABLE_STATUSES, buildSetStatusParams, audienceLabel, formatCairoDateTime,
   kindLabel, roomErrorText, statusInfo,
 } from '../../lib/rooms';
 import RoomStatusBadge from './RoomStatusBadge';
 import RoomMembersPanel from './RoomMembersPanel';
 import PaymentsLog from './PaymentsLog';
 import RoomCodesPanel from './RoomCodesPanel';
+
+// السيرفر بيرفض تغيير حالة الطلبات (قبل القبول أو بعد الرفض)
+const LOCKED_STATUSES = ['pending_approval', 'rejected'];
 
 const TABS = [
   { key: 'members', label: 'الأعضاء' },
@@ -39,7 +42,7 @@ export default function RoomDetail({ room, onBack, onChanged }) {
     const { error } = await callRoomRpc(ROOMS_RPC.setStatus, buildSetStatusParams(room.id, nextStatus));
     setSaving(false);
     if (error) {
-      toast(isMissingFunction(error) ? 'دالة تغيير الحالة مش موجودة على السيرفر' : roomErrorText(error, 'تعذّر تغيير الحالة'), 'error', error);
+      toast(roomErrorText(error, 'تعذّر تغيير الحالة'), 'error', error);
       return;
     }
     logAction({
@@ -53,7 +56,7 @@ export default function RoomDetail({ room, onBack, onChanged }) {
 
   const facts = [
     ['النوع', kindLabel(room.kind)],
-    ['الفئة', categoryLabel(room.category)],
+    ['الفئة', audienceLabel(room.audience)],
     ['السعة', room.capacity ?? '—'],
     ['أعضاء نشطين', room.activeMembers ?? '—'],
     ['مقاعد مدفوعة', room.paidSeats !== null || room.totalSeats !== null ? `${room.paidSeats ?? '—'} / ${room.totalSeats ?? '—'}` : '—'],
@@ -77,16 +80,20 @@ export default function RoomDetail({ room, onBack, onChanged }) {
           ))}
         </dl>
 
-        <div className="flex items-end gap-2 mt-5 flex-wrap">
-          <div>
-            <label className="text-xs text-muted font-semibold" htmlFor="room-next-status">تغيير الحالة</label>
-            <select id="room-next-status" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} className="input-field mt-1 !w-auto">
-              <option value="">اختار الحالة الجديدة</option>
-              {SETTABLE_STATUSES.filter((s) => s !== room.status).map((s) => <option key={s} value={s}>{statusInfo(s).label}</option>)}
-            </select>
+        {LOCKED_STATUSES.includes(room.status) ? (
+          <p className="text-xs text-muted mt-5">تغيير الحالة مش متاح للطلبات (بانتظار الموافقة أو المرفوضة).</p>
+        ) : (
+          <div className="flex items-end gap-2 mt-5 flex-wrap">
+            <div>
+              <label className="text-xs text-muted font-semibold" htmlFor="room-next-status">تغيير الحالة</label>
+              <select id="room-next-status" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} className="input-field mt-1 !w-auto">
+                <option value="">اختار الحالة الجديدة</option>
+                {SETTABLE_STATUSES.filter((s) => s !== room.status).map((s) => <option key={s} value={s}>{statusInfo(s).label}</option>)}
+              </select>
+            </div>
+            <button type="button" onClick={changeStatus} disabled={!nextStatus || saving} className="btn-ghost text-sm">{saving ? 'جارِ التغيير...' : 'تغيير'}</button>
           </div>
-          <button type="button" onClick={changeStatus} disabled={!nextStatus || saving} className="btn-ghost text-sm">{saving ? 'جارِ التغيير...' : 'تغيير'}</button>
-        </div>
+        )}
       </div>
 
       <div role="tablist" aria-label="أقسام الغرفة" className="flex flex-wrap gap-2 mb-4">

@@ -3,10 +3,9 @@ import { supabase } from '../../supabaseClient';
 import { EmptyState, Spinner, Stamp, useToast } from '../UI';
 import { useAppUser } from '../../context/AppUser';
 import { logAction } from '../../lib/audit';
-import { isMissingRelation } from '../../lib/clientErrors';
 import { fetchProfileMap, personLabel } from '../../lib/roomsApi';
 import { formatCairoDateTime, schemeLabel } from '../../lib/rooms';
-import RoomsSetupNotice from './RoomsSetupNotice';
+import RoomsLoadError from './RoomsLoadError';
 import RequestDecisionForm from './RequestDecisionForm';
 
 // طلبات الغرف الخاصة اللي مستنية قرار (الأحدث الأول). القبول بنموذج السعر والمدة، والرفض بسبب إجباري بيظهر للطالب.
@@ -14,7 +13,7 @@ export default function RoomRequestsTab({ onChanged }) {
   const toast = useToast();
   const me = useAppUser();
   const [loading, setLoading] = useState(true);
-  const [missing, setMissing] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [requests, setRequests] = useState([]);
   const [owners, setOwners] = useState({});
   const [open, setOpen] = useState(null); // { id, mode: 'approve' | 'reject' }
@@ -23,12 +22,8 @@ export default function RoomRequestsTab({ onChanged }) {
     setLoading(true);
     const { data, error } = await supabase
       .from('rooms').select('*').eq('kind', 'private').eq('status', 'pending_approval').order('created_at', { ascending: false });
-    if (error) {
-      if (isMissingRelation(error)) setMissing(true); else toast('تعذّر تحميل طلبات الغرف', 'error', error);
-      setLoading(false);
-      return;
-    }
-    setMissing(false);
+    if (error) { setLoadError(error); setLoading(false); return; }
+    setLoadError(null);
     setRequests(data || []);
     const { map, error: nameError } = await fetchProfileMap((data || []).map((r) => r.owner_id));
     if (nameError) toast('تعذّر تحميل أسماء أصحاب الطلبات', 'error', nameError);
@@ -46,7 +41,7 @@ export default function RoomRequestsTab({ onChanged }) {
   };
 
   if (loading) return <Spinner />;
-  if (missing) return <RoomsSetupNotice />;
+  if (loadError) return <RoomsLoadError error={loadError} onRetry={load} title="تعذّر تحميل طلبات الغرف" />;
   if (requests.length === 0) return <EmptyState icon="◇" title="مفيش طلبات معلّقة" hint="طلبات الغرف الخاصة الجديدة هتظهر هنا." />;
 
   return (

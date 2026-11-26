@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CONTROL_LEVELS, buildApproveParams, buildConfirmPaymentParams, buildCreatePublicParams, buildReissueParams, buildRejectParams,
   buildSetStatusParams, cairoToday, controlChanges, controlToValue, defaultControl, emptyApproveForm, emptyPaymentForm, emptyPublicRoomForm,
-  extractCodes, filterCodes, filterRooms, formatCairoDateTime, formatInviteCode, genderLabel, groupAttempts, isMissingFunction,
+  cairoEndOfDayIso, extractCodes, filterCodes, filterRooms, formatCairoDateTime, formatInviteCode, genderLabel, groupAttempts, isCallMismatch,
   limitChanges, limitsToForm, limitsToValue, memberRoleLabel, memberStatusLabel, normalizeCodeRow, normalizeControl, normalizeInviteCode,
   normalizeMember, normalizeOverviewRow, normalizePayment, parseRoomError, roomErrorText, statusInfo, validateApproveForm, validateControl,
   validateDuration, validateLimits, validatePaymentForm, validatePublicRoomForm, validateRejectReason,
@@ -12,6 +12,9 @@ import {
 const NOW = Date.parse('2026-11-26T10:00:00Z'); // 12:00 بتوقيت القاهرة
 
 test('أخطاء السيرفر: العلامة والنص العربي', () => {
+  for (const tag of ['ROOMS_DISABLED', 'FORBIDDEN', 'INVALID_INPUT', 'NOT_ALLOWED', 'ROOMS_LIMIT']) {
+    assert.deepEqual(parseRoomError({ message: `${tag}: نص` }), { tag, text: 'نص' }, tag);
+  }
   assert.deepEqual(parseRoomError({ message: 'FORBIDDEN: مش مسموح لك' }), { tag: 'FORBIDDEN', text: 'مش مسموح لك' });
   assert.deepEqual(parseRoomError({ message: 'INVALID_INPUT: السعر غلط\nسطر تاني' }), { tag: 'INVALID_INPUT', text: 'السعر غلط\nسطر تاني' });
   assert.equal(parseRoomError({ message: 'connection reset' }).tag, null);
@@ -21,12 +24,16 @@ test('أخطاء السيرفر: العلامة والنص العربي', () => 
   assert.equal(roomErrorText({ message: 'FORBIDDEN: ' }, 'احتياطي'), 'احتياطي');
 });
 
-test('الدالة الناقصة', () => {
-  assert.equal(isMissingFunction({ code: 'PGRST202' }), true);
-  assert.equal(isMissingFunction({ code: '42883' }), true);
-  assert.equal(isMissingFunction({ message: 'Could not find the function public.x in the schema cache' }), true);
-  assert.equal(isMissingFunction({ code: '23505', message: 'dup' }), false);
-  assert.equal(isMissingFunction(null), false);
+test('PGRST202: بنعرض الـhint مش رسالة "شغّل السكريبت"', () => {
+  const err = { code: 'PGRST202', message: 'Could not find the function public.admin_x(p_a) in the schema cache', hint: 'Perhaps you meant to call the function public.admin_x(p_b)' };
+  assert.equal(isCallMismatch(err), true);
+  const text = roomErrorText(err, 'احتياطي');
+  assert.match(text, /Perhaps you meant to call the function public\.admin_x\(p_b\)/);
+  assert.doesNotMatch(text, /شغّل|SQL|سكريبت/);
+  assert.match(roomErrorText({ code: 'PGRST202', message: 'Could not find the function y' }, 'احتياطي'), /Could not find the function y/);
+  assert.equal(roomErrorText({ code: 'PGRST202' }, 'احتياطي'), 'احتياطي');
+  assert.equal(isCallMismatch({ code: '42883' }), false);
+  assert.equal(isCallMismatch(null), false);
 });
 
 test('الحالات: كل حالة ليها لون مختلف وغير المعروفة بتظهر زي ما هي', () => {
@@ -43,7 +50,8 @@ test('الجنس والأدوار', () => {
   assert.equal(genderLabel(null), 'لسه ماختارش');
   assert.equal(genderLabel(''), 'لسه ماختارش');
   assert.equal(memberRoleLabel('owner'), 'صاحب الغرفة');
-  assert.equal(memberStatusLabel('pending_payment'), 'بانتظار الدفع');
+  assert.equal(memberStatusLabel('awaiting_payment'), 'بانتظار الدفع');
+  assert.equal(memberStatusLabel('banned'), 'محظور');
   assert.equal(memberStatusLabel('other'), 'other');
 });
 
@@ -111,30 +119,34 @@ test('تاريخ القاهرة', () => {
 });
 
 test('المدة: مؤقتة ومستمرة وحالات الرفض', () => {
-  assert.deepEqual(validateDuration({ duration_type: 'fixed', cycle_days: '', ends_on: '' }, { now: NOW }).values, { duration_type: 'fixed', cycle_days: null, ends_on: null });
-  assert.deepEqual(validateDuration({ duration_type: 'fixed', cycle_days: '30', ends_on: '2026-12-31' }, { now: NOW }).values, { duration_type: 'fixed', cycle_days: 30, ends_on: '2026-12-31' });
+  assert.match(validateDuration({ duration_type: 'fixed', period_days: '', ends_on: '' }, { now: NOW }).error, /مدة الغرفة/); // السيرفر بيرفضها
+  assert.deepEqual(validateDuration({ duration_type: 'fixed', period_days: '30', ends_on: '' }, { now: NOW }).values, { duration_type: 'fixed', period_days: 30, ends_on: null });
+  assert.deepEqual(validateDuration({ duration_type: 'fixed', period_days: '', ends_on: '2026-12-31' }, { now: NOW }).values, { duration_type: 'fixed', period_days: null, ends_on: '2026-12-31' });
+  assert.deepEqual(validateDuration({ duration_type: 'fixed', period_days: '30', ends_on: '2026-12-31' }, { now: NOW }).values, { duration_type: 'fixed', period_days: 30, ends_on: '2026-12-31' });
   assert.equal(validateDuration({ duration_type: 'fixed', ends_on: '2026-11-26' }, { now: NOW }).error, null); // النهارده مسموح
   assert.match(validateDuration({ duration_type: 'fixed', ends_on: '2026-11-25' }, { now: NOW }).error, /النهارده أو بعده/);
   assert.match(validateDuration({ duration_type: 'fixed', ends_on: '2026-13-45' }, { now: NOW }).error, /مش صحيح/);
   assert.match(validateDuration({ duration_type: 'fixed', ends_on: 'غدا' }, { now: NOW }).error, /مش صحيح/);
-  assert.match(validateDuration({ duration_type: 'recurring', cycle_days: '' }, { now: NOW }).error, /مطلوب للغرفة المستمرة/);
-  assert.equal(validateDuration({ duration_type: 'recurring', cycle_days: '30', ends_on: '2026-12-31' }, { now: NOW }).values.ends_on, null); // النهاية للمؤقتة بس
-  for (const bad of ['0', '3661', '1.5', 'x', '-3']) assert.match(validateDuration({ duration_type: 'recurring', cycle_days: bad }, { now: NOW }).error, /الدورة/, bad);
+  assert.match(validateDuration({ duration_type: 'recurring', period_days: '' }, { now: NOW }).error, /مطلوب للغرفة المستمرة/);
+  assert.equal(validateDuration({ duration_type: 'recurring', period_days: '30', ends_on: '2026-12-31' }, { now: NOW }).values.ends_on, null); // النهاية للمؤقتة بس
+  for (const bad of ['0', '3661', '1.5', 'x', '-3']) assert.match(validateDuration({ duration_type: 'recurring', period_days: bad }, { now: NOW }).error, /الدورة/, bad);
   assert.match(validateDuration({ duration_type: '' }, { now: NOW }).error, /نوع المدة/);
   assert.match(validateDuration({ duration_type: 'weekly' }, { now: NOW }).error, /نوع المدة/);
 });
 
 test('قبول طلب: الحالة السليمة والرفض', () => {
-  const form = { ...emptyApproveForm({ capacity: 8 }), total_price: '400.50', cycle_days: '30', duration_type: 'recurring' };
+  const form = { ...emptyApproveForm({ capacity: 8 }), total_price: '400.50', period_days: '30', duration_type: 'recurring' };
   assert.equal(form.capacity, '8');
   const { error, values } = validateApproveForm(form, { now: NOW });
   assert.equal(error, null);
-  assert.deepEqual(values, { total_price: 400.5, capacity: 8, duration_type: 'recurring', cycle_days: 30, ends_on: null });
+  assert.deepEqual(values, { total_price: 400.5, capacity: 8, duration_type: 'recurring', period_days: 30, ends_on: null });
   const bad = (patch) => validateApproveForm({ ...form, ...patch }, { now: NOW }).error;
   assert.match(bad({ total_price: '' }), /مطلوب/);
-  for (const v of ['0', '-5', '10.999', 'abc', '1e3']) assert.match(bad({ total_price: v }), /السعر/, v);
-  for (const v of ['', '0', '2.5', 'x', '10001']) assert.match(bad({ capacity: v }), /السعة/, v);
-  assert.match(bad({ cycle_days: '' }), /الدورة/);
+  assert.equal(bad({ total_price: '0' }), null); // السيرفر بيقبل السعر صفر
+  for (const v of ['-5', '10.999', 'abc', '1e3']) assert.match(bad({ total_price: v }), /السعر/, v);
+  for (const v of ['', '0', '1', '2.5', 'x', '10001']) assert.match(bad({ capacity: v }), /السعة/, v);
+  assert.equal(bad({ capacity: '2' }), null); // أقل سعة مسموحة ٢
+  assert.match(bad({ period_days: '' }), /الدورة/);
   assert.equal(emptyApproveForm(null).capacity, '');
 });
 
@@ -146,30 +158,34 @@ test('سبب الرفض', () => {
   assert.equal(validateRejectReason('abc').error, null);
 });
 
-const goodRoom = { name: 'غرفة الثانوية', description: 'وصف', goal: 'نذاكر سوا', category: 'girls', min_members: '3', capacity: '10', total_price: '500', duration_type: 'fixed', cycle_days: '30', ends_on: '' };
+const goodRoom = { name: 'غرفة الثانوية', description: 'وصف', goal: 'نذاكر سوا', audience: 'girls', min_members: '3', capacity: '10', total_price: '500', duration_type: 'fixed', period_days: '30', ends_on: '' };
 
 test('غرفة عامة: الحالة السليمة', () => {
   const { error, values } = validatePublicRoomForm(goodRoom, { now: NOW });
   assert.equal(error, null);
-  assert.deepEqual(values, { name: 'غرفة الثانوية', description: 'وصف', goal: 'نذاكر سوا', category: 'girls', min_members: 3, capacity: 10, total_price: 500, duration_type: 'fixed', cycle_days: 30, ends_on: null });
+  assert.deepEqual(values, { name: 'غرفة الثانوية', description: 'وصف', goal: 'نذاكر سوا', audience: 'girls', min_members: 3, capacity: 10, total_price: 500, duration_type: 'fixed', period_days: 30, ends_on: null });
   assert.equal(validatePublicRoomForm({ ...goodRoom, description: ' ', goal: '' }, { now: NOW }).values.description, null);
 });
 
 test('غرفة عامة: كل حد بيترفض برسالة', () => {
   const bad = (patch) => validatePublicRoomForm({ ...goodRoom, ...patch }, { now: NOW }).error;
   assert.match(bad({ name: '  ' }), /اسم الغرفة/);
-  assert.match(bad({ name: 'x'.repeat(81) }), /80/);
+  assert.match(bad({ name: 'x' }), /2 لـ 60/);
+  assert.match(bad({ name: 'x'.repeat(61) }), /2 لـ 60/);
+  assert.equal(bad({ name: 'xy' }), null);
   assert.match(bad({ description: 'x'.repeat(501) }), /500/);
-  assert.match(bad({ goal: 'x'.repeat(201) }), /200/);
-  for (const v of ['', 'other']) assert.match(bad({ category: v }), /فئة/, v);
+  assert.match(bad({ goal: 'x'.repeat(301) }), /300/);
+  assert.equal(bad({ goal: 'x'.repeat(300) }), null);
+  for (const v of ['', 'other']) assert.match(bad({ audience: v }), /فئة/, v);
   for (const v of ['', '0', '1.5', 'x']) assert.match(bad({ min_members: v }), /الحد الأدنى/, v);
-  for (const v of ['', '0', 'x']) assert.match(bad({ capacity: v }), /السعة/, v);
+  for (const v of ['', '0', '1', 'x']) assert.match(bad({ capacity: v }), /السعة/, v);
   assert.match(bad({ min_members: '11' }), /أقل من أو يساوي/);
   assert.equal(bad({ min_members: '10' }), null); // الحد الأدنى = السعة مسموح
   assert.match(bad({ total_price: '' }), /السعر/);
-  assert.match(bad({ total_price: '0' }), /السعر/);
-  assert.match(bad({ duration_type: 'recurring', cycle_days: '' }), /الدورة/);
-  assert.equal(emptyPublicRoomForm().category, ''); // الفئة لازم تتختار صراحة
+  assert.equal(bad({ total_price: '0' }), null);
+  assert.match(bad({ total_price: '-1' }), /السعر/);
+  assert.match(bad({ duration_type: 'recurring', period_days: '' }), /الدورة/);
+  assert.equal(emptyPublicRoomForm().audience, ''); // الفئة لازم تتختار صراحة
 });
 
 test('تأكيد دفع', () => {
@@ -181,9 +197,15 @@ test('تأكيد دفع', () => {
   assert.match(bad({ room_id: '' }), /الغرفة/);
   assert.match(bad({ payer: null }), /الدافع/);
   assert.match(bad({ amount: '' }), /المبلغ/);
-  for (const v of ['0', '-1', '5.555', 'x']) assert.match(bad({ amount: v }), /المبلغ/, v);
+  assert.equal(bad({ amount: '0' }), null); // السيرفر بيقبل ٠
+  for (const v of ['-1', '5.555', 'x']) assert.match(bad({ amount: v }), /المبلغ/, v);
   for (const v of ['', '0', '1.5', 'x']) assert.match(bad({ seats: v }), /المقاعد/, v);
   assert.match(bad({ reference: 'x'.repeat(101) }), /المرجعي/);
+  const withAvail = (seats, availableSeats) => validatePaymentForm({ ...form, seats }, { availableSeats }).error;
+  assert.equal(withAvail('2', 2), null);
+  assert.match(withAvail('3', 2), /2 بس/);
+  assert.match(withAvail('1', 0), /مفيش مقاعد غير مدفوعة/);
+  assert.equal(withAvail('50', null), null); // مقاعد غير معروفة: السيرفر هو اللي يرفض
   assert.match(bad({ note: 'x'.repeat(301) }), /الملاحظة/);
   assert.equal(emptyPaymentForm().seats, '1');
 });
@@ -208,29 +230,33 @@ test('أكواد الدعوة: استخراج من أشكال الرد المخ�
   assert.deepEqual(extractCodes({ codes: ['', null, '---'] }), []);
 });
 
-test('الأكواد: الفلتر مستخدم / غير مستخدم', () => {
+test('الأكواد: الفلتر مستخدم / غير مستخدم / الملغي', () => {
   const rows = [
     normalizeCodeRow({ id: 1, code: 'AAAABBBB', used_by: 'u1', used_at: 't' }),
     normalizeCodeRow({ id: 2, code: 'CCCCDDDD', used_by: null }),
-    normalizeCodeRow({ code: 'EEEEFFFF' }),
+    normalizeCodeRow({ id: 3, code: 'EEEEFFFF', revoked_at: '2026-11-01T00:00:00Z' }),
   ];
-  assert.equal(rows[2].key, 'EEEEFFFF');
+  assert.equal(rows[1].id, 2);
   assert.equal(filterCodes(rows, 'used').length, 1);
-  assert.equal(filterCodes(rows, 'unused').length, 2);
+  assert.deepEqual(filterCodes(rows, 'unused').map((r) => r.id), [2]); // الملغي مش "غير مستخدم"
   assert.equal(filterCodes(rows, 'all').length, 3);
 });
 
-test('كل الغرف: تطبيع صف الدالة وأسماء بديلة', () => {
-  const row = normalizeOverviewRow({ room_id: 'r1', name: 'أ', kind: 'public', status: 'active', capacity: 10, active_member_count: 4, paid_seats: 3, total_price: '500.00', owner_name: 'منى', end_date: '2026-12-01' });
-  assert.equal(row.id, 'r1');
-  assert.equal(row.activeMembers, 4);
-  assert.equal(row.paidSeats, 3);
-  assert.equal(row.totalSeats, 10); // بيرجع للسعة لو مفيش total_seats
-  assert.equal(row.price, '500.00');
-  assert.equal(row.endsAt, '2026-12-01');
+test('كل الغرف: تطبيع صف admin_rooms_overview (الأعمدة بالحرف)', () => {
+  const row = normalizeOverviewRow({
+    id: 'r1', kind: 'public', name: 'أ', status: 'active', audience: 'girls', capacity: 10, min_members: 3, price_total: '500.00',
+    owner_id: 'u1', owner_name: 'منى', active_members: 4, seats_paid: 3, seats_total: 10, ends_at: '2026-12-01T00:00:00Z', created_at: 't',
+  });
+  assert.deepEqual(row, {
+    id: 'r1', name: 'أ', kind: 'public', status: 'active', audience: 'girls', capacity: 10, minMembers: 3, price: '500.00', ownerId: 'u1',
+    ownerName: 'منى', activeMembers: 4, paidSeats: 3, totalSeats: 10, availableSeats: 7, endsAt: '2026-12-01T00:00:00Z', createdAt: 't',
+  });
+  assert.equal(normalizeOverviewRow({ id: 'x', seats_paid: '2', seats_total: '5' }).availableSeats, 3); // bigint ممكن يجي نص
   const empty = normalizeOverviewRow({});
   assert.equal(empty.id, null);
   assert.equal(empty.price, null);
+  assert.equal(empty.availableSeats, null);
+  assert.equal(normalizeOverviewRow({ seats_paid: 12, seats_total: 10 }).availableSeats, 0);
 });
 
 test('كل الغرف: الفلاتر', () => {
@@ -247,37 +273,45 @@ test('كل الغرف: الفلاتر', () => {
   assert.equal(filterRooms([{ id: 9, name: null, status: 'active', kind: 'public' }], { query: 'x' }).length, 0);
 });
 
-test('صفوف الأعضاء والمدفوعات', () => {
-  assert.deepEqual(normalizeMember({ room_id: 'r', user_id: 'u', role: 'owner', status: 'active', created_at: 't' }), { id: 'r:u', userId: 'u', role: 'owner', status: 'active', joinedAt: 't' });
-  const p = normalizePayment({ id: 1, room_id: 'r', user_id: 'u', amount: 10, seats: 1, reference: 'x', confirmed_by: 'a', confirmed_at: 't', provider: 'manual' });
-  assert.equal(p.payerId, 'u');
-  assert.equal(p.provider, 'manual');
-  assert.equal(normalizePayment({ payer_id: 'p', user_id: 'u' }).payerId, 'p');
+test('صفوف الأعضاء والمدفوعات (الأعمدة بالحرف)', () => {
+  assert.deepEqual(normalizeMember({ room_id: 'r', user_id: 'u', role: 'owner', status: 'awaiting_payment', joined_at: 't', left_at: null, seat_id: null }), { id: 'r:u', userId: 'u', role: 'owner', status: 'awaiting_payment', joinedAt: 't' });
+  const p = normalizePayment({ id: 1, room_id: 'r', payer_id: 'u', amount: 10, seats_count: 2, external_ref: 'x', note: 'n', confirmed_by: 'a', confirmed_at: 't', provider: 'manual', status: 'confirmed' });
+  assert.deepEqual(p, { id: 1, roomId: 'r', payerId: 'u', amount: 10, seats: 2, reference: 'x', note: 'n', confirmedBy: 'a', confirmedAt: 't', provider: 'manual' });
 });
 
-test('باراميترات الدوال', () => {
-  const approve = buildApproveParams('r1', { total_price: 400, capacity: 8, duration_type: 'fixed', cycle_days: null, ends_on: '2026-12-01' });
-  assert.equal(approve.p_approve, true);
-  assert.equal(approve.p_reject_reason, null);
-  assert.equal(approve.p_room_id, 'r1');
-  const reject = buildRejectParams('r1', 'سبب');
-  assert.equal(reject.p_approve, false);
-  assert.equal(reject.p_reject_reason, 'سبب');
-  assert.equal(reject.p_total_price, null);
-  assert.equal(Object.keys(approve).sort().join(), Object.keys(reject).sort().join()); // نفس الدالة بنفس الباراميترات
+test('تاريخ النهاية: نهاية اليوم بتوقيت القاهرة (مع التوقيت الصيفي)', () => {
+  assert.equal(cairoEndOfDayIso('2026-11-26'), '2026-11-26T21:59:59.000Z'); // شتاء +٢
+  assert.equal(cairoEndOfDayIso('2026-07-01'), '2026-07-01T20:59:59.000Z'); // صيف +٣
+  assert.equal(cairoEndOfDayIso('2026-13-45'), null);
+});
+
+test('باراميترات الدوال مطابقة للعقد بالحرف', () => {
+  const approve = buildApproveParams('r1', { total_price: 400, capacity: 8, duration_type: 'fixed', period_days: null, ends_on: '2026-11-26' });
+  assert.deepEqual(approve, {
+    p_room_id: 'r1', p_approve: true, p_price_total: 400, p_capacity: 8, p_duration_type: 'fixed', p_period_days: null, p_ends_at: '2026-11-26T21:59:59.000Z',
+  });
+  assert.equal(buildApproveParams('r1', { total_price: 1, capacity: 2, duration_type: 'recurring', period_days: 30, ends_on: null }).p_ends_at, null);
+  // الرفض: p_room_id و p_approve و p_reject_reason بس
+  assert.deepEqual(buildRejectParams('r1', 'سبب'), { p_room_id: 'r1', p_approve: false, p_reject_reason: 'سبب' });
   assert.deepEqual(buildSetStatusParams('r1', 'closed'), { p_room_id: 'r1', p_status: 'closed' });
-  assert.equal(buildReissueParams('abcd-efgh').p_code, 'ABCDEFGH');
-  const pay = buildConfirmPaymentParams({ room_id: 'r', payer_id: 'u', amount: 5, seats: 1, reference: null, note: null });
-  assert.deepEqual(Object.keys(pay), ['p_room_id', 'p_payer_id', 'p_amount', 'p_seats', 'p_reference', 'p_note']);
-  assert.equal(buildCreatePublicParams({ name: 'n', description: null, goal: null, category: 'mixed', min_members: 2, capacity: 5, duration_type: 'fixed', cycle_days: null, ends_on: null, total_price: 1 }).p_category, 'mixed');
+  assert.deepEqual(buildReissueParams('code-uuid'), { p_code_id: 'code-uuid' });
+  assert.deepEqual(
+    buildConfirmPaymentParams({ room_id: 'r', payer_id: 'u', amount: 5, seats: 1, reference: 'ref', note: null }),
+    { p_room_id: 'r', p_payer_id: 'u', p_amount: 5, p_seats: 1, p_external_ref: 'ref', p_note: null }
+  );
+  const pub = buildCreatePublicParams({ name: 'n', description: null, goal: null, audience: 'mixed', min_members: 2, capacity: 5, duration_type: 'fixed', period_days: 30, ends_on: null, total_price: 1 });
+  assert.deepEqual(Object.keys(pub), ['p_name', 'p_description', 'p_goal', 'p_audience', 'p_min_members', 'p_capacity', 'p_duration_type', 'p_period_days', 'p_ends_at', 'p_price_total']);
+  assert.equal(pub.p_audience, 'mixed');
+  assert.equal(pub.p_ends_at, null);
 });
 
-test('محاولات الأكواد: التجميع والترتيب', () => {
+test('محاولات الأكواد: الغلط بس، التجميع والترتيب', () => {
   const rows = [
-    { user_id: 'a', created_at: '2026-11-26T10:00:00Z' },
-    { user_id: 'b', created_at: '2026-11-26T11:00:00Z' },
-    { user_id: 'a', created_at: '2026-11-26T12:00:00Z' },
-    { user_id: null, created_at: 'x' },
+    { user_id: 'a', success: false, attempted_at: '2026-11-26T10:00:00Z' },
+    { user_id: 'b', success: false, attempted_at: '2026-11-26T11:00:00Z' },
+    { user_id: 'a', success: false, attempted_at: '2026-11-26T12:00:00Z' },
+    { user_id: 'b', success: true, attempted_at: '2026-11-26T13:00:00Z' },
+    { user_id: null, success: false, attempted_at: 'x' },
   ];
   const groups = groupAttempts(rows);
   assert.deepEqual(groups.map((g) => [g.userId, g.count]), [['a', 2], ['b', 1]]);

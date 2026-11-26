@@ -5,13 +5,13 @@ import { logAction } from '../../lib/audit';
 import { formatEgp } from '../../lib/aiPlans';
 import { callRoomRpc, loadRoomsOverview } from '../../lib/roomsApi';
 import {
-  PAYABLE_STATUSES, PAYMENT_LIMITS, ROOMS_RPC, buildConfirmPaymentParams, emptyPaymentForm, extractCodes, isMissingFunction,
+  PAYABLE_STATUSES, PAYMENT_LIMITS, ROOMS_RPC, buildConfirmPaymentParams, emptyPaymentForm, extractCodes,
   roomErrorText, statusInfo, validatePaymentForm,
 } from '../../lib/rooms';
 import StudentPicker from '../ai/StudentPicker';
 import InviteCodesList from './InviteCodesList';
 import PaymentsLog from './PaymentsLog';
-import RoomsSetupNotice from './RoomsSetupNotice';
+import RoomsLoadError from './RoomsLoadError';
 
 // تأكيد دفع يدوي (الطالب بيدفع بره التطبيق) وإصدار أكواد الدعوة، وتحتها سجل كل المدفوعات.
 export default function ConfirmPaymentTab() {
@@ -19,26 +19,25 @@ export default function ConfirmPaymentTab() {
   const confirm = useConfirm();
   const me = useAppUser();
   const [loading, setLoading] = useState(true);
-  const [missing, setMissing] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [rooms, setRooms] = useState([]);
   const [form, setForm] = useState(emptyPaymentForm());
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [codes, setCodes] = useState([]);
   const [logKey, setLogKey] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     (async () => {
       const res = await loadRoomsOverview();
       if (!active) return;
-      if (res.error) {
-        if (isMissingFunction(res.error)) setMissing(true); else toast('تعذّر تحميل الغرف', 'error', res.error);
-      } else setRooms(res.rooms);
+      if (res.error) setLoadError(res.error); else { setLoadError(null); setRooms(res.rooms); }
       setLoading(false);
     })();
     return () => { active = false; };
-  }, [toast]);
+  }, [reloadKey]);
 
   const payable = useMemo(() => rooms.filter((r) => PAYABLE_STATUSES.includes(r.status)), [rooms]);
   const roomNames = useMemo(() => Object.fromEntries(rooms.map((r) => [r.id, r.name])), [rooms]);
@@ -46,7 +45,7 @@ export default function ConfirmPaymentTab() {
   const set = (patch) => { setForm((prev) => ({ ...prev, ...patch })); setError(''); };
 
   const submit = async () => {
-    const { error: problem, values } = validatePaymentForm(form);
+    const { error: problem, values } = validatePaymentForm(form, { availableSeats: room?.availableSeats ?? null });
     if (problem) { setError(problem); return; }
     const ok = await confirm(
       `تأكيد دفع ${formatEgp(values.amount)} من ${form.payer.name || form.payer.email} لغرفة "${room?.name}" (${values.seats} مقعد)؟\nالتأكيد نهائي ومفيش استرداد تلقائي.`,
@@ -57,7 +56,7 @@ export default function ConfirmPaymentTab() {
     const { data, error: rpcError } = await callRoomRpc(ROOMS_RPC.confirmPayment, buildConfirmPaymentParams(values));
     setSaving(false);
     if (rpcError) {
-      toast(isMissingFunction(rpcError) ? 'دالة تأكيد الدفع مش موجودة على السيرفر' : roomErrorText(rpcError, 'تعذّر تأكيد الدفع'), 'error', rpcError);
+      toast(roomErrorText(rpcError, 'تعذّر تأكيد الدفع'), 'error', rpcError);
       return;
     }
     setCodes(extractCodes(data));
@@ -71,7 +70,7 @@ export default function ConfirmPaymentTab() {
   };
 
   if (loading) return <Spinner />;
-  if (missing) return <RoomsSetupNotice />;
+  if (loadError) return <RoomsLoadError error={loadError} onRetry={() => { setLoading(true); setReloadKey((k) => k + 1); }} title="تعذّر تحميل الغرف" />;
 
   return (
     <div className="space-y-6">
@@ -88,7 +87,7 @@ export default function ConfirmPaymentTab() {
             </select>
             {room && (
               <p className="text-[11px] text-muted mt-1">
-                السعر الإجمالي {room.price === null ? '—' : formatEgp(room.price)} · مقاعد مدفوعة {room.paidSeats ?? '—'} من {room.totalSeats ?? '—'}
+                السعر الإجمالي {room.price === null ? '—' : formatEgp(room.price)} · مقاعد مدفوعة {room.paidSeats ?? '—'} من {room.totalSeats ?? '—'} · غير مدفوع {room.availableSeats ?? '—'}
               </p>
             )}
           </div>

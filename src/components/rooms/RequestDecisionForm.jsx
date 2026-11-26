@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useToast } from '../UI';
 import { callRoomRpc } from '../../lib/roomsApi';
 import {
-  ROOMS_RPC, buildApproveParams, buildRejectParams, cairoToday, emptyApproveForm, isMissingFunction, roomErrorText,
+  ROOMS_RPC, buildApproveParams, buildRejectParams, cairoToday, emptyApproveForm, roomErrorText,
   validateApproveForm, validateRejectReason, REJECT_REASON_MAX,
 } from '../../lib/rooms';
 import DurationFields from './DurationFields';
@@ -35,8 +35,7 @@ export default function RequestDecisionForm({ request, ownerName, mode, onCancel
     const { error: rpcError } = await callRoomRpc(ROOMS_RPC.review, params);
     setSaving(false);
     if (rpcError) {
-      const text = isMissingFunction(rpcError) ? 'دالة مراجعة الطلبات مش موجودة على السيرفر. شغّل supabase_rooms_v1.sql' : roomErrorText(rpcError, approving ? 'تعذّر قبول الطلب' : 'تعذّر رفض الطلب');
-      toast(text, 'error', rpcError);
+      toast(roomErrorText(rpcError, approving ? 'تعذّر قبول الطلب' : 'تعذّر رفض الطلب'), 'error', rpcError);
       return;
     }
     toast(approving ? 'اتقبل الطلب والغرفة بقت بتتجمّع' : 'اترفض الطلب وسبب الرفض هيظهر للطالب');
@@ -55,7 +54,7 @@ export default function RequestDecisionForm({ request, ownerName, mode, onCancel
             </div>
             <div>
               <label className="text-xs text-muted font-semibold" htmlFor={`cap-${request.id}`}>السعة (العدد المطلوب {request.capacity ?? '—'})</label>
-              <input id={`cap-${request.id}`} type="number" min="1" value={form.capacity} onChange={(e) => set({ capacity: e.target.value })} className="input-field mt-1" dir="ltr" />
+              <input id={`cap-${request.id}`} type="number" min="2" value={form.capacity} onChange={(e) => set({ capacity: e.target.value })} className="input-field mt-1" dir="ltr" />
             </div>
           </div>
           <DurationFields idPrefix={`dur-${request.id}`} form={form} onChange={set} minDate={cairoToday()} />

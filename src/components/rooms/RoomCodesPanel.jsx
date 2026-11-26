@@ -6,7 +6,7 @@ import { logAction } from '../../lib/audit';
 import { callRoomRpc, fetchProfileMap, personLabel } from '../../lib/roomsApi';
 import {
   ROOMS_RPC, buildReissueParams, extractCodes, filterCodes, formatCairoDateTime, formatInviteCode, isCodeUsed,
-  isMissingFunction, normalizeCodeRow, roomErrorText,
+  isCodeRevoked, normalizeCodeRow, roomErrorText,
 } from '../../lib/rooms';
 import InviteCodesList from './InviteCodesList';
 
@@ -39,11 +39,11 @@ export default function RoomCodesPanel({ room }) {
   const reissue = async (row) => {
     const ok = await confirm(`إعادة إصدار الكود ${formatInviteCode(row.code)}؟ الكود القديم هيتبطل.`, { danger: true, confirmLabel: 'أعد الإصدار' });
     if (!ok) return;
-    setBusyCode(row.code);
-    const { data, error } = await callRoomRpc(ROOMS_RPC.reissueCode, buildReissueParams(row.code));
+    setBusyCode(row.id);
+    const { data, error } = await callRoomRpc(ROOMS_RPC.reissueCode, buildReissueParams(row.id));
     setBusyCode(null);
     if (error) {
-      toast(isMissingFunction(error) ? 'دالة إعادة الإصدار مش موجودة على السيرفر' : roomErrorText(error, 'تعذّرت إعادة إصدار الكود'), 'error', error);
+      toast(roomErrorText(error, 'تعذّرت إعادة إصدار الكود'), 'error', error);
       return;
     }
     setFresh(extractCodes(data));
@@ -81,7 +81,7 @@ export default function RoomCodesPanel({ room }) {
             </thead>
             <tbody className="divide-y divide-surface-line">
               {visible.map((r) => (
-                <tr key={r.key}>
+                <tr key={r.id ?? r.code}>
                   <td className="py-2 px-2 font-mono font-bold tracking-wider" dir="ltr"><CopyText value={formatInviteCode(r.code)}>{formatInviteCode(r.code)}</CopyText></td>
                   <td className="py-2 px-2">{r.issuedTo ? personLabel(state.people, r.issuedTo) : <span className="text-muted text-xs">بيوزعه صاحب الغرفة</span>}</td>
                   <td className="py-2 px-2">
@@ -90,11 +90,11 @@ export default function RoomCodesPanel({ room }) {
                         <span className="block">{personLabel(state.people, r.usedBy)}</span>
                         <span className="block text-[11px] text-muted">{formatCairoDateTime(r.usedAt)}</span>
                       </>
-                    ) : <span className="text-muted text-xs">لسه</span>}
+                    ) : isCodeRevoked(r) ? <span className="text-muted text-xs">ملغي</span> : <span className="text-muted text-xs">لسه</span>}
                   </td>
                   <td className="py-2 px-2 text-left">
-                    {!isCodeUsed(r) && (
-                      <button type="button" disabled={busyCode === r.code} onClick={() => reissue(r)} className="btn-ghost !px-3 !py-1 text-xs">إعادة إصدار</button>
+                    {!isCodeUsed(r) && !isCodeRevoked(r) && (
+                      <button type="button" disabled={busyCode === r.id} onClick={() => reissue(r)} className="btn-ghost !px-3 !py-1 text-xs">إعادة إصدار</button>
                     )}
                   </td>
                 </tr>

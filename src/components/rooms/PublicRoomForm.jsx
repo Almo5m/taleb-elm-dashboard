@@ -4,8 +4,8 @@ import { useAppUser } from '../../context/AppUser';
 import { logAction } from '../../lib/audit';
 import { callRoomRpc } from '../../lib/roomsApi';
 import {
-  CATEGORIES, PUBLIC_ROOM_LIMITS, ROOMS_RPC, buildCreatePublicParams, cairoToday, emptyPublicRoomForm,
-  isMissingFunction, roomErrorText, validatePublicRoomForm,
+  AUDIENCES, PUBLIC_ROOM_LIMITS, ROOMS_RPC, buildCreatePublicParams, cairoToday, emptyPublicRoomForm,
+  roomErrorText, validatePublicRoomForm,
 } from '../../lib/rooms';
 import DurationFields from './DurationFields';
 
@@ -25,7 +25,7 @@ export default function PublicRoomForm({ onCreated }) {
     const { error: rpcError } = await callRoomRpc(ROOMS_RPC.createPublic, buildCreatePublicParams(values));
     setSaving(false);
     if (rpcError) {
-      toast(isMissingFunction(rpcError) ? 'دالة إنشاء الغرف مش موجودة على السيرفر. شغّل supabase_rooms_v1.sql' : roomErrorText(rpcError, 'تعذّر إنشاء الغرفة'), 'error', rpcError);
+      toast(roomErrorText(rpcError, 'تعذّر إنشاء الغرفة'), 'error', rpcError);
       return;
     }
     logAction({
@@ -54,10 +54,10 @@ export default function PublicRoomForm({ onCreated }) {
           <input id="pub-goal" value={form.goal} maxLength={PUBLIC_ROOM_LIMITS.goalMax} onChange={(e) => set({ goal: e.target.value })} className="input-field mt-1" dir="auto" />
         </div>
         <div>
-          <label className="text-xs text-muted font-semibold" htmlFor="pub-category">الفئة</label>
-          <select id="pub-category" value={form.category} onChange={(e) => set({ category: e.target.value })} className="input-field mt-1">
+          <label className="text-xs text-muted font-semibold" htmlFor="pub-audience">الفئة</label>
+          <select id="pub-audience" value={form.audience} onChange={(e) => set({ audience: e.target.value })} className="input-field mt-1">
             <option value="">اختار الفئة</option>
-            {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            {AUDIENCES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
         </div>
         <div>
@@ -66,7 +66,7 @@ export default function PublicRoomForm({ onCreated }) {
         </div>
         <div>
           <label className="text-xs text-muted font-semibold" htmlFor="pub-cap">السعة القصوى</label>
-          <input id="pub-cap" type="number" min="1" value={form.capacity} onChange={(e) => set({ capacity: e.target.value })} className="input-field mt-1" dir="ltr" />
+          <input id="pub-cap" type="number" min="2" value={form.capacity} onChange={(e) => set({ capacity: e.target.value })} className="input-field mt-1" dir="ltr" />
         </div>
         <div>
           <label className="text-xs text-muted font-semibold" htmlFor="pub-price">السعر الإجمالي (ج)</label>

@@ -12,10 +12,10 @@ export default function DurationFields({ idPrefix, form, onChange, minDate }) {
         </select>
       </div>
       <div>
-        <label className="text-xs text-muted font-semibold" htmlFor={`${idPrefix}-cycle`}>
+        <label className="text-xs text-muted font-semibold" htmlFor={`${idPrefix}-period`}>
           عدد أيام الدورة {recurring ? '(مطلوب)' : '(اختياري)'}
         </label>
-        <input id={`${idPrefix}-cycle`} type="number" min="1" value={form.cycle_days} onChange={(e) => onChange({ cycle_days: e.target.value })} className="input-field mt-1" />
+        <input id={`${idPrefix}-period`} type="number" min="1" value={form.period_days} onChange={(e) => onChange({ period_days: e.target.value })} className="input-field mt-1" />
       </div>
       {!recurring && (
         <div>
