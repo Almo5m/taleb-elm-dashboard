@@ -312,7 +312,7 @@ export function validateRejectReason(text) {
 export const PUBLIC_ROOM_LIMITS = { nameMin: 2, nameMax: 60, descriptionMax: 500, goalMax: 300 }; // نفس قيود جدول rooms
 
 export const emptyPublicRoomForm = () => ({
-  name: '', description: '', goal: '', audience: '', min_members: '', capacity: '', total_price: '', ...emptyDuration(),
+  name: '', description: '', goal: '', audience: '', min_members: '', capacity: '', seat_price: '', total_price: '', ...emptyDuration(),
 });
 
 export function validatePublicRoomForm(form, { now } = {}) {
@@ -335,16 +335,28 @@ export function validatePublicRoomForm(form, { now } = {}) {
   if (!Number.isInteger(capacity) || capacity < 2 || capacity > COUNT_MAX) return { error: 'السعة القصوى لازم تكون رقم صحيح (٢ على الأقل)', values: null };
   if (min > capacity) return { error: 'الحد الأدنى للأعضاء لازم يكون أقل من أو يساوي السعة القصوى', values: null };
 
-  if (isBlank(form.total_price)) return { error: 'السعر الإجمالي مطلوب', values: null };
-  const price = toMoney(form.total_price);
-  if (Number.isNaN(price) || price > MONEY_MAX) return { error: 'السعر لازم يكون رقم موجب (لحد خانتين عشرية)', values: null };
+  // أحد السعرين كفاية (سعر المقعد اللي بيدفعه الطالب، أو إجمالي الغرفة) والسيرفر بيحسب التاني.
+  // لو الاتنين اتكتبوا لازم يتطابقوا، عشان سعر المقعد والإجمالي مايتخزنوش متعارضين.
+  const hasSeat = !isBlank(form.seat_price);
+  const hasTotal = !isBlank(form.total_price);
+  if (!hasSeat && !hasTotal) return { error: 'اكتب سعر المقعد (أو السعر الإجمالي للغرفة)', values: null };
+  const seatPrice = hasSeat ? toMoney(form.seat_price) : null;
+  if (hasSeat && (Number.isNaN(seatPrice) || seatPrice > MONEY_MAX)) return { error: 'سعر المقعد لازم يكون رقم موجب (لحد خانتين عشرية)', values: null };
+  const totalPrice = hasTotal ? toMoney(form.total_price) : null;
+  if (hasTotal && (Number.isNaN(totalPrice) || totalPrice > MONEY_MAX)) return { error: 'السعر الإجمالي لازم يكون رقم موجب (لحد خانتين عشرية)', values: null };
+  if (hasSeat && hasTotal && Math.abs(totalPrice - Math.round(seatPrice * capacity * 100) / 100) >= 0.005) {
+    return { error: `السعر الإجمالي لازم يساوي سعر المقعد × السعة (${Math.round(seatPrice * capacity * 100) / 100}). اكتب واحد منهم بس وهيتحسب التاني`, values: null };
+  }
 
   const duration = validateDuration(form, { now });
   if (duration.error) return { error: duration.error, values: null };
 
   return {
     error: null,
-    values: { name, description: description || null, goal: goal || null, audience: form.audience, min_members: min, capacity, total_price: price, ...duration.values },
+    values: {
+      name, description: description || null, goal: goal || null, audience: form.audience, min_members: min, capacity,
+      seat_price: seatPrice, total_price: totalPrice, ...duration.values,
+    },
   };
 }
 
@@ -386,6 +398,27 @@ export function formatInviteCode(code) {
   return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
 }
 
+/** رد admin_confirm_payment: { payment_id, codes, owner_seat_given, payer_joined } */
+export function parseConfirmResult(data) {
+  const d = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  return {
+    paymentId: d.payment_id ?? null,
+    codes: extractCodes(d),
+    ownerSeatGiven: d.owner_seat_given === true,
+    payerJoined: d.payer_joined === true,
+  };
+}
+
+/** سطور توضيح نتيجة تأكيد الدفع للأدمن (إيه اللي حصل بالظبط للمقاعد) */
+export function paymentOutcomeLines(result) {
+  const lines = [];
+  if (result.payerJoined) lines.push('الطالب اتضاف للغرفة (من غير كود).');
+  if (result.ownerSeatGiven) lines.push('مقعد صاحب الغرفة اتفعّل.');
+  if (result.codes.length) lines.push(`اتصدر ${result.codes.length} ${result.codes.length === 1 ? 'كود' : 'أكواد'} للمقاعد الزيادة، ابعتها للدافع يوزعها على أصحابه.`);
+  if (lines.length === 0) lines.push('الدفع اتسجّل، ومفيش انضمام ولا أكواد في الدفعة دي.');
+  return lines;
+}
+
 /** الأكواد من رد admin_confirm_payment (`codes`) أو admin_reissue_code. بتتحمّل أشكال الرد المختلفة. */
 export function extractCodes(result) {
   const list = Array.isArray(result) ? result : Array.isArray(result?.codes) ? result.codes : result?.code ? [result.code] : typeof result === 'string' ? [result] : [];
@@ -422,6 +455,7 @@ export function normalizeOverviewRow(row) {
     capacity: numberOrNull(row.capacity),
     minMembers: numberOrNull(row.min_members),
     price: row.price_total ?? null,
+    seatPrice: null, // مش في admin_rooms_overview، بتتجاب من جدول rooms (roomsApi)
     ownerId: row.owner_id ?? null,
     ownerName: row.owner_name ?? null,
     activeMembers: numberOrNull(row.active_members),
@@ -471,7 +505,7 @@ export const buildRejectParams = (roomId, reason) => ({
   p_reject_reason: reason,
 });
 
-// admin_create_public_room مفيهاش قيم افتراضية، فكل الباراميترات بتتبعت (null مسموح)
+// admin_create_public_room: p_seat_price اختياري في السيرفر لكن بنبعته دايمًا. أحد السعرين بس ممكن يكون null والسيرفر بيحسب التاني
 export const buildCreatePublicParams = (v) => ({
   p_name: v.name,
   p_description: v.description,
@@ -483,6 +517,7 @@ export const buildCreatePublicParams = (v) => ({
   p_period_days: v.period_days,
   p_ends_at: v.ends_on ? cairoEndOfDayIso(v.ends_on) : null,
   p_price_total: v.total_price,
+  p_seat_price: v.seat_price,
 });
 
 export const buildSetStatusParams = (roomId, status) => ({ p_room_id: roomId, p_status: status });

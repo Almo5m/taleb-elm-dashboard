@@ -18,6 +18,16 @@ export default function PublicRoomForm({ onCreated }) {
   const [saving, setSaving] = useState(false);
   const set = (patch) => { setForm((prev) => ({ ...prev, ...patch })); setError(''); };
 
+  // اكتب واحد من السعرين والسيرفر بيحسب التاني. بنوضّح الناتج لما يكون معروف.
+  const seat = Number(form.seat_price);
+  const total = Number(form.total_price);
+  const cap = Number(form.capacity);
+  const priceHint = form.seat_price !== '' && form.total_price === '' && cap >= 2
+    ? `الإجمالي هيتحسب: ${Math.round(seat * cap * 100) / 100} ج (${seat} × ${cap})`
+    : form.total_price !== '' && form.seat_price === '' && cap >= 2
+      ? `سعر المقعد هيتحسب: ${Math.round((total / cap) * 100) / 100} ج (${total} ÷ ${cap})`
+      : 'اكتب سعر المقعد (الأنسب للغرف العامة) أو الإجمالي، والتاني بيتحسب لوحده.';
+
   const submit = async () => {
     const { error: problem, values } = validatePublicRoomForm(form);
     if (problem) { setError(problem); return; }
@@ -30,7 +40,7 @@ export default function PublicRoomForm({ onCreated }) {
     }
     logAction({
       adminId: me?.id, adminName: me?.name || 'أدمن', action: 'room_create_public', targetType: 'room', targetId: null,
-      details: `إنشاء غرفة عامة "${values.name}" (سعة ${values.capacity}، حد أدنى ${values.min_members}، سعر ${values.total_price} ج)`,
+      details: `إنشاء غرفة عامة "${values.name}" (سعة ${values.capacity}، حد أدنى ${values.min_members}، ${values.seat_price !== null ? `سعر المقعد ${values.seat_price} ج` : `إجمالي ${values.total_price} ج`})`,
     });
     toast(`اتعملت الغرفة "${values.name}" وهي بتتجمّع`);
     setForm(emptyPublicRoomForm());
@@ -69,9 +79,14 @@ export default function PublicRoomForm({ onCreated }) {
           <input id="pub-cap" type="number" min="2" value={form.capacity} onChange={(e) => set({ capacity: e.target.value })} className="input-field mt-1" dir="ltr" />
         </div>
         <div>
-          <label className="text-xs text-muted font-semibold" htmlFor="pub-price">السعر الإجمالي (ج)</label>
+          <label className="text-xs text-muted font-semibold" htmlFor="pub-seat-price">سعر المقعد (اللي بيدفعه كل طالب) (ج)</label>
+          <input id="pub-seat-price" type="number" min="0" step="0.01" value={form.seat_price} onChange={(e) => set({ seat_price: e.target.value })} className="input-field mt-1" dir="ltr" />
+        </div>
+        <div>
+          <label className="text-xs text-muted font-semibold" htmlFor="pub-price">السعر الإجمالي للغرفة (اختياري) (ج)</label>
           <input id="pub-price" type="number" min="0" step="0.01" value={form.total_price} onChange={(e) => set({ total_price: e.target.value })} className="input-field mt-1" dir="ltr" />
         </div>
+        <p className="sm:col-span-2 text-[11px] text-muted -mt-1">{priceHint}</p>
       </div>
       <DurationFields idPrefix="pub-dur" form={form} onChange={set} minDate={cairoToday()} />
       {error && <p className="text-sm text-coral-dark font-semibold mt-3" role="alert">{error}</p>}

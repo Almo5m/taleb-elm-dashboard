@@ -5,11 +5,11 @@ import { logAction } from '../../lib/audit';
 import { formatEgp } from '../../lib/aiPlans';
 import { callRoomRpc, loadRoomsOverview } from '../../lib/roomsApi';
 import {
-  PAYABLE_STATUSES, PAYMENT_LIMITS, ROOMS_RPC, buildConfirmPaymentParams, emptyPaymentForm, extractCodes,
+  PAYABLE_STATUSES, PAYMENT_LIMITS, ROOMS_RPC, buildConfirmPaymentParams, emptyPaymentForm, parseConfirmResult,
   roomErrorText, statusInfo, validatePaymentForm,
 } from '../../lib/rooms';
 import StudentPicker from '../ai/StudentPicker';
-import InviteCodesList from './InviteCodesList';
+import PaymentOutcome from './PaymentOutcome';
 import PaymentsLog from './PaymentsLog';
 import RoomsLoadError from './RoomsLoadError';
 
@@ -24,7 +24,7 @@ export default function ConfirmPaymentTab() {
   const [form, setForm] = useState(emptyPaymentForm());
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [codes, setCodes] = useState([]);
+  const [outcome, setOutcome] = useState(null);
   const [logKey, setLogKey] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -59,7 +59,7 @@ export default function ConfirmPaymentTab() {
       toast(roomErrorText(rpcError, 'تعذّر تأكيد الدفع'), 'error', rpcError);
       return;
     }
-    setCodes(extractCodes(data));
+    setOutcome(parseConfirmResult(data));
     logAction({
       adminId: me?.id, adminName: me?.name || 'أدمن', action: 'room_payment_confirm', targetType: 'room', targetId: values.room_id,
       details: `تأكيد دفع ${values.amount} ج من ${form.payer.name || form.payer.email} لغرفة "${room?.name}" (${values.seats} مقعد${values.reference ? `، مرجع ${values.reference}` : ''})`,
@@ -74,7 +74,7 @@ export default function ConfirmPaymentTab() {
 
   return (
     <div className="space-y-6">
-      <InviteCodesList codes={codes} onClose={() => setCodes([])} />
+      {outcome && <PaymentOutcome result={outcome} onClose={() => setOutcome(null)} />}
 
       <div className="card p-5 max-w-3xl">
         <p className="font-messiri font-bold mb-4">تأكيد دفع</p>
@@ -87,7 +87,7 @@ export default function ConfirmPaymentTab() {
             </select>
             {room && (
               <p className="text-[11px] text-muted mt-1">
-                السعر الإجمالي {room.price === null ? '—' : formatEgp(room.price)} · مقاعد مدفوعة {room.paidSeats ?? '—'} من {room.totalSeats ?? '—'} · غير مدفوع {room.availableSeats ?? '—'}
+                سعر المقعد {room.seatPrice === null ? '—' : formatEgp(room.seatPrice)} · السعر الإجمالي {room.price === null ? '—' : formatEgp(room.price)} · مقاعد مدفوعة {room.paidSeats ?? '—'} من {room.totalSeats ?? '—'} · غير مدفوع {room.availableSeats ?? '—'}
               </p>
             )}
           </div>
@@ -114,7 +114,8 @@ export default function ConfirmPaymentTab() {
             <input id="pay-note" value={form.note} maxLength={PAYMENT_LIMITS.noteMax} onChange={(e) => set({ note: e.target.value })} className="input-field mt-1" dir="auto" />
           </div>
         </div>
-        <p className="text-xs text-coral-dark font-semibold mt-4">التأكيد نهائي ومفيش استرداد تلقائي.</p>
+        <p className="text-xs text-muted mt-4">لو الدافع طالب عادي هيدخل الغرفة تلقائيًا. لو الدافع هو صاحب الغرفة (بيدفع لأصحابه) هتطلع أكواد يوزعها.</p>
+        <p className="text-xs text-coral-dark font-semibold mt-2">التأكيد نهائي ومفيش استرداد تلقائي.</p>
         {error && <p className="text-sm text-coral-dark font-semibold mt-2" role="alert">{error}</p>}
         <button type="button" onClick={submit} disabled={saving} className="btn-primary mt-3">{saving ? 'جارِ التأكيد...' : 'تأكيد الدفع وإصدار الأكواد'}</button>
       </div>

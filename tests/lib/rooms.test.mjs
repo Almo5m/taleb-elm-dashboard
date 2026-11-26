@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CONTROL_LEVELS, buildApproveParams, buildConfirmPaymentParams, buildCreatePublicParams, buildReissueParams, buildRejectParams,
   buildSetStatusParams, cairoToday, controlChanges, controlToValue, defaultControl, emptyApproveForm, emptyPaymentForm, emptyPublicRoomForm,
-  cairoEndOfDayIso, extractCodes, filterCodes, filterRooms, formatCairoDateTime, formatInviteCode, genderLabel, groupAttempts, isCallMismatch,
+  cairoEndOfDayIso, extractCodes, parseConfirmResult, paymentOutcomeLines, filterCodes, filterRooms, formatCairoDateTime, formatInviteCode, genderLabel, groupAttempts, isCallMismatch,
   limitChanges, limitsToForm, limitsToValue, memberRoleLabel, memberStatusLabel, normalizeCodeRow, normalizeControl, normalizeInviteCode,
   normalizeMember, normalizeOverviewRow, normalizePayment, parseRoomError, roomErrorText, statusInfo, validateApproveForm, validateControl,
   validateDuration, validateLimits, validatePaymentForm, validatePublicRoomForm, validateRejectReason,
@@ -163,8 +163,22 @@ const goodRoom = { name: 'غرفة الثانوية', description: 'وصف', goa
 test('غرفة عامة: الحالة السليمة', () => {
   const { error, values } = validatePublicRoomForm(goodRoom, { now: NOW });
   assert.equal(error, null);
-  assert.deepEqual(values, { name: 'غرفة الثانوية', description: 'وصف', goal: 'نذاكر سوا', audience: 'girls', min_members: 3, capacity: 10, total_price: 500, duration_type: 'fixed', period_days: 30, ends_on: null });
+  assert.deepEqual(values, { name: 'غرفة الثانوية', description: 'وصف', goal: 'نذاكر سوا', audience: 'girls', min_members: 3, capacity: 10, seat_price: null, total_price: 500, duration_type: 'fixed', period_days: 30, ends_on: null });
   assert.equal(validatePublicRoomForm({ ...goodRoom, description: ' ', goal: '' }, { now: NOW }).values.description, null);
+});
+
+test('غرفة عامة: سعر المقعد أو الإجمالي (واحد كفاية، والاتنين لازم يتطابقوا)', () => {
+  const ok = (patch) => validatePublicRoomForm({ ...goodRoom, ...patch }, { now: NOW });
+  const seatOnly = ok({ seat_price: '50', total_price: '' });
+  assert.equal(seatOnly.error, null);
+  assert.deepEqual([seatOnly.values.seat_price, seatOnly.values.total_price], [50, null]); // السيرفر بيحسب الإجمالي
+  assert.deepEqual([ok({ seat_price: '', total_price: '500' }).values.seat_price, ok({ seat_price: '', total_price: '500' }).values.total_price], [null, 500]);
+  assert.equal(ok({ seat_price: '50', total_price: '500' }).error, null); // 50 × 10
+  assert.match(ok({ seat_price: '50', total_price: '400' }).error, /يساوي سعر المقعد × السعة \(500\)/);
+  assert.equal(ok({ seat_price: '33.33', total_price: '333.30' }).error, null);
+  assert.match(ok({ seat_price: '', total_price: '' }).error, /سعر المقعد/);
+  for (const v of ['-1', 'x', '5.555']) assert.match(ok({ seat_price: v, total_price: '' }).error, /سعر المقعد/, v);
+  assert.equal(ok({ seat_price: '0', total_price: '' }).error, null); // السيرفر بيقبل ٠
 });
 
 test('غرفة عامة: كل حد بيترفض برسالة', () => {
@@ -181,9 +195,9 @@ test('غرفة عامة: كل حد بيترفض برسالة', () => {
   for (const v of ['', '0', '1', 'x']) assert.match(bad({ capacity: v }), /السعة/, v);
   assert.match(bad({ min_members: '11' }), /أقل من أو يساوي/);
   assert.equal(bad({ min_members: '10' }), null); // الحد الأدنى = السعة مسموح
-  assert.match(bad({ total_price: '' }), /السعر/);
+  assert.match(bad({ total_price: '' }), /سعر المقعد/); // لازم أحد السعرين
   assert.equal(bad({ total_price: '0' }), null);
-  assert.match(bad({ total_price: '-1' }), /السعر/);
+  assert.match(bad({ total_price: '-1' }), /السعر الإجمالي/);
   assert.match(bad({ duration_type: 'recurring', period_days: '' }), /الدورة/);
   assert.equal(emptyPublicRoomForm().audience, ''); // الفئة لازم تتختار صراحة
 });
@@ -248,7 +262,7 @@ test('كل الغرف: تطبيع صف admin_rooms_overview (الأعمدة با
     owner_id: 'u1', owner_name: 'منى', active_members: 4, seats_paid: 3, seats_total: 10, ends_at: '2026-12-01T00:00:00Z', created_at: 't',
   });
   assert.deepEqual(row, {
-    id: 'r1', name: 'أ', kind: 'public', status: 'active', audience: 'girls', capacity: 10, minMembers: 3, price: '500.00', ownerId: 'u1',
+    id: 'r1', name: 'أ', kind: 'public', status: 'active', audience: 'girls', capacity: 10, minMembers: 3, price: '500.00', seatPrice: null, ownerId: 'u1',
     ownerName: 'منى', activeMembers: 4, paidSeats: 3, totalSeats: 10, availableSeats: 7, endsAt: '2026-12-01T00:00:00Z', createdAt: 't',
   });
   assert.equal(normalizeOverviewRow({ id: 'x', seats_paid: '2', seats_total: '5' }).availableSeats, 3); // bigint ممكن يجي نص
@@ -299,9 +313,11 @@ test('باراميترات الدوال مطابقة للعقد بالحرف', (
     buildConfirmPaymentParams({ room_id: 'r', payer_id: 'u', amount: 5, seats: 1, reference: 'ref', note: null }),
     { p_room_id: 'r', p_payer_id: 'u', p_amount: 5, p_seats: 1, p_external_ref: 'ref', p_note: null }
   );
-  const pub = buildCreatePublicParams({ name: 'n', description: null, goal: null, audience: 'mixed', min_members: 2, capacity: 5, duration_type: 'fixed', period_days: 30, ends_on: null, total_price: 1 });
-  assert.deepEqual(Object.keys(pub), ['p_name', 'p_description', 'p_goal', 'p_audience', 'p_min_members', 'p_capacity', 'p_duration_type', 'p_period_days', 'p_ends_at', 'p_price_total']);
+  const pub = buildCreatePublicParams({ name: 'n', description: null, goal: null, audience: 'mixed', min_members: 2, capacity: 5, duration_type: 'fixed', period_days: 30, ends_on: null, seat_price: 20, total_price: null });
+  assert.deepEqual(Object.keys(pub), ['p_name', 'p_description', 'p_goal', 'p_audience', 'p_min_members', 'p_capacity', 'p_duration_type', 'p_period_days', 'p_ends_at', 'p_price_total', 'p_seat_price']);
   assert.equal(pub.p_audience, 'mixed');
+  assert.equal(pub.p_seat_price, 20);
+  assert.equal(pub.p_price_total, null); // السيرفر بيحسبه (سعر المقعد × السعة)
   assert.equal(pub.p_ends_at, null);
 });
 
@@ -317,4 +333,35 @@ test('محاولات الأكواد: الغلط بس، التجميع والتر
   assert.deepEqual(groups.map((g) => [g.userId, g.count]), [['a', 2], ['b', 1]]);
   assert.equal(groups[0].last, '2026-11-26T12:00:00Z');
   assert.deepEqual(groupAttempts([]), []);
+});
+
+test('رد تأكيد الدفع: طالب دخل / صاحب الغرفة / أكواد', () => {
+  const joined = parseConfirmResult({ payment_id: 'p1', codes: [], owner_seat_given: false, payer_joined: true });
+  assert.deepEqual(joined, { paymentId: 'p1', codes: [], ownerSeatGiven: false, payerJoined: true });
+  assert.deepEqual(paymentOutcomeLines(joined), ['الطالب اتضاف للغرفة (من غير كود).']);
+
+  const owner = parseConfirmResult({ payment_id: 'p2', codes: ['abcdefgh', 'ijklmnop'], owner_seat_given: true, payer_joined: false });
+  assert.deepEqual(owner.codes, ['ABCDEFGH', 'IJKLMNOP']);
+  const lines = paymentOutcomeLines(owner);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /صاحب الغرفة/);
+  assert.match(lines[1], /2 أكواد/);
+
+  // الطالب دفع أكتر من مقعد: أول مقعد له والباقي أكواد
+  const multi = paymentOutcomeLines(parseConfirmResult({ codes: ['ABCDEFGH'], owner_seat_given: false, payer_joined: true }));
+  assert.equal(multi.length, 2);
+  assert.match(multi[1], /1 كود/);
+
+  // صاحب الغرفة دفع مقعد واحد: مفيش أكواد ولا انضمام، والرسالة لازم توضّح ده
+  const ownerOnly = paymentOutcomeLines(parseConfirmResult({ codes: [], owner_seat_given: true, payer_joined: false }));
+  assert.deepEqual(ownerOnly, ['مقعد صاحب الغرفة اتفعّل.']);
+
+  assert.match(paymentOutcomeLines(parseConfirmResult(null))[0], /مفيش انضمام ولا أكواد/);
+  assert.deepEqual(parseConfirmResult([]).codes, []);
+});
+
+test('أخطاء الانضمام في تأكيد الدفع بتعرض نص السيرفر', () => {
+  for (const tag of ['ACCOUNT_BANNED', 'GENDER_REQUIRED', 'NOT_ALLOWED', 'ALREADY_MEMBER', 'ROOMS_LIMIT']) {
+    assert.equal(roomErrorText({ message: `${tag}: نص ${tag}` }, 'احتياطي'), `نص ${tag}`, tag);
+  }
 });

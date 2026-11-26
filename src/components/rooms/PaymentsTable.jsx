@@ -24,7 +24,7 @@ export default function PaymentsTable({ rows, people, roomNames }) {
           {rows.map((p) => (
             <tr key={p.id ?? `${p.roomId}-${p.confirmedAt}-${p.payerId}`} className="align-top">
               <td className="py-2 px-2 whitespace-nowrap text-xs">{formatCairoDateTime(p.confirmedAt)}</td>
-              {showRoom && <td className="py-2 px-2" dir="auto">{roomNames[p.roomId] || '—'}</td>}
+              {showRoom && <td className="py-2 px-2"><bdi>{roomNames[p.roomId] || '—'}</bdi></td>}
               <td className="py-2 px-2">{personLabel(people, p.payerId)}</td>
               <td className="py-2 px-2 font-semibold whitespace-nowrap">{formatEgp(p.amount)}</td>
               <td className="py-2 px-2">{p.seats ?? '—'}</td>

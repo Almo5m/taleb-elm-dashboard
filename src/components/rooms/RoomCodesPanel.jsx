@@ -67,7 +67,11 @@ export default function RoomCodesPanel({ room }) {
         ))}
       </div>
       {visible.length === 0 ? (
-        <EmptyState icon="◇" title="مفيش أكواد" />
+        <EmptyState
+          icon="◇"
+          title="مفيش أكواد"
+          hint={room.kind === 'public' ? 'الغرف العامة العادية مفيهاش أكواد: الطالب الدافع بيدخل الغرفة مباشرة. الأكواد بتطلع بس لو طالب دفع أكتر من مقعد.' : 'الأكواد بتطلع بس لو صاحب الغرفة دفع لأصحابه، أو طالب دفع أكتر من مقعد.'}
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[560px]">

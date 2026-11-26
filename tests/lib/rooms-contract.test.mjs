@@ -8,12 +8,15 @@ import {
   buildSetStatusParams, normalizeCodeRow, normalizeMember, normalizeOverviewRow, normalizePayment,
 } from '../../src/lib/rooms.js';
 
-const sql = readFileSync(new URL('../../sql/supabase_rooms_v1.sql', import.meta.url), 'utf8');
+// v1 ثم v1b: v1b بيعيد تعريف دوال (زي admin_create_public_room) فالتعريف الأخير هو اللي شغّال على السيرفر
+const read = (name) => readFileSync(new URL(`../../sql/${name}`, import.meta.url), 'utf8');
+const sql = `${read('supabase_rooms_v1.sql')}\n${read('supabase_rooms_v1b_catalog.sql')}`;
 
 /** أسماء باراميترات الدالة من تعريفها في الـSQL */
 function sqlParams(fn) {
-  const m = sql.match(new RegExp(`create or replace function public\\.${fn}\\(([\\s\\S]*?)\\)\\s*(?:returns|\\n)`));
-  assert.ok(m, `الدالة ${fn} مش موجودة في الـSQL`);
+  const all = [...sql.matchAll(new RegExp(`create or replace function public\\.${fn}\\(([\\s\\S]*?)\\)\\s*(?:returns|\\n)`, 'g'))];
+  assert.ok(all.length, `الدالة ${fn} مش موجودة في الـSQL`);
+  const m = all[all.length - 1];
   return m[1].split(',').map((p) => p.trim().split(/\s+/)[0]).filter(Boolean);
 }
 
@@ -23,6 +26,12 @@ function sqlColumns(table) {
   assert.ok(m, `الجدول ${table} مش موجود في الـSQL`);
   return m[1].split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((w) => /^[a-z_]+$/.test(w) && !['primary', 'unique', 'check'].includes(w));
 }
+
+test('v1b: رد تأكيد الدفع فيه payer_joined، والتوقيع القديم لإنشاء غرفة عامة اتشال', () => {
+  assert.ok(sql.includes("'payer_joined', payer_joined"));
+  assert.ok(sql.includes('drop function if exists public.admin_create_public_room(text, text, text, text, int, int, text, int, timestamptz, numeric);'));
+  assert.ok(sqlParams(ROOMS_RPC.createPublic).includes('p_seat_price'));
+});
 
 test('أسماء الدوال موجودة في الـSQL', () => {
   for (const fn of Object.values(ROOMS_RPC)) assert.ok(sql.includes(`function public.${fn}(`), fn);
@@ -75,6 +84,12 @@ test('أعمدة الجداول والنظرة العامة اللي بنقرا�
   for (const col of ['id', 'kind', 'name', 'status', 'audience', 'capacity', 'min_members', 'price_total', 'owner_id', 'owner_name', 'active_members', 'seats_paid', 'seats_total', 'ends_at', 'created_at']) {
     assert.ok(returned.includes(col), `admin_rooms_overview.${col}`);
   }
+});
+
+test('v1b: عمود rooms.seat_price موجود (بنقراه من جدول rooms مش من النظرة العامة)', () => {
+  assert.ok(sql.includes('add column if not exists seat_price'));
+  const overview = sql.match(/function public\.admin_rooms_overview\(\)\s*returns table \(([\s\S]*?)\)\s*language/)[1];
+  assert.ok(!overview.includes('seat_price'), 'seat_price دخل النظرة العامة: الواجهة لازم تقراه منها');
 });
 
 test('المطبِّعات بتقرا نفس أسماء الأعمدة اللي في الـSQL (مفيش اسم مخترع)', () => {

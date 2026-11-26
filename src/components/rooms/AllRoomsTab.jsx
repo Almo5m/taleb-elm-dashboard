@@ -49,10 +49,10 @@ export default function AllRoomsTab() {
         <EmptyState icon="◇" title={state.rooms.length ? 'مفيش غرف بالفلتر ده' : 'مفيش غرف لسه'} hint={state.rooms.length ? undefined : 'أنشئ غرفة عامة أو اقبل طلب غرفة خاصة.'} />
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full text-sm min-w-[860px]">
+          <table className="w-full text-sm min-w-[960px]">
             <thead>
               <tr className="text-right text-xs text-muted border-b border-surface-line">
-                {['الاسم', 'النوع', 'الحالة', 'الفئة', 'السعة', 'نشطين', 'مقاعد مدفوعة', 'السعر', 'صاحب الغرفة', 'النهاية'].map((h) => <th key={h} className="py-2.5 px-3 font-semibold">{h}</th>)}
+                {['الاسم', 'النوع', 'الحالة', 'الفئة', 'السعة', 'نشطين', 'مقاعد مدفوعة', 'سعر المقعد', 'الإجمالي', 'صاحب الغرفة', 'النهاية'].map((h) => <th key={h} className="py-2.5 px-3 font-semibold">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-line">
@@ -66,9 +66,10 @@ export default function AllRoomsTab() {
                   <td className="py-2.5 px-3">{audienceLabel(r.audience)}</td>
                   <td className="py-2.5 px-3">{r.capacity ?? '—'}</td>
                   <td className="py-2.5 px-3">{r.activeMembers ?? '—'}</td>
-                  <td className="py-2.5 px-3 whitespace-nowrap">{r.paidSeats ?? '—'} / {r.totalSeats ?? '—'}</td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">{r.paidSeats ?? '—'} من {r.totalSeats ?? '—'}</td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">{r.seatPrice === null ? '—' : formatEgp(r.seatPrice)}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.price === null ? '—' : formatEgp(r.price)}</td>
-                  <td className="py-2.5 px-3">{r.ownerName || '—'}</td>
+                  <td className="py-2.5 px-3"><bdi>{r.ownerName || '—'}</bdi></td>
                   <td className="py-2.5 px-3 text-xs whitespace-nowrap">{formatCairoDateTime(r.endsAt)}</td>
                 </tr>
               ))}

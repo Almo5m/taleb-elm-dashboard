@@ -6,11 +6,22 @@ import { ROOMS_RPC, normalizeOverviewRow, normalizePayment } from './rooms';
 /** استدعاء دالة إدارية. بيرجّع { data, error } زي Supabase */
 export const callRoomRpc = (name, params) => supabase.rpc(name, params);
 
-/** كل الغرف من admin_rooms_overview بأسماء ثابتة */
+/** سعر المقعد مش في admin_rooms_overview فبيتجاب من جدول rooms بالـid. العمود ده من supabase_rooms_v1b_catalog.sql. */
+async function loadSeatPrices() {
+  const { data, error } = await supabase.from('rooms').select('id, seat_price');
+  if (error) return { map: {}, error };
+  return { map: Object.fromEntries((data || []).map((r) => [r.id, r.seat_price])), error: null };
+}
+
+/** كل الغرف من admin_rooms_overview بأسماء ثابتة + سعر المقعد */
 export async function loadRoomsOverview() {
   const { data, error } = await supabase.rpc(ROOMS_RPC.overview);
   if (error) return { rooms: [], error };
-  return { rooms: (data || []).map(normalizeOverviewRow).filter((r) => r.id), error: null };
+  const rooms = (data || []).map(normalizeOverviewRow).filter((r) => r.id);
+  const prices = await loadSeatPrices();
+  // 42703 = العمود seat_price لسه مش موجود (v1b ماتشغّلش): السعر بيظهر "—" والباقي شغّال. أي خطأ تاني بيتعرض.
+  if (prices.error && prices.error.code !== '42703') return { rooms: [], error: prices.error };
+  return { rooms: rooms.map((r) => ({ ...r, seatPrice: prices.map[r.id] ?? null })), error: null };
 }
 
 /** أسماء وإيميلات من profiles لقايمة IDs (على دفعات). بنجيبها لوحدها بدل join عشان ماننتظرش علاقة معرّفة بين الجداول. */

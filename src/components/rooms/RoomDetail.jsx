@@ -59,8 +59,9 @@ export default function RoomDetail({ room, onBack, onChanged }) {
     ['الفئة', audienceLabel(room.audience)],
     ['السعة', room.capacity ?? '—'],
     ['أعضاء نشطين', room.activeMembers ?? '—'],
-    ['مقاعد مدفوعة', room.paidSeats !== null || room.totalSeats !== null ? `${room.paidSeats ?? '—'} / ${room.totalSeats ?? '—'}` : '—'],
-    ['السعر', room.price === null ? '—' : formatEgp(room.price)],
+    ['مقاعد مدفوعة', room.paidSeats !== null || room.totalSeats !== null ? `${room.paidSeats ?? '—'} من ${room.totalSeats ?? '—'}` : '—'],
+    ['سعر المقعد', room.seatPrice === null ? '—' : formatEgp(room.seatPrice)],
+    ['السعر الإجمالي', room.price === null ? '—' : formatEgp(room.price)],
     ['صاحب الغرفة', room.ownerName || '—'],
     ['تاريخ النهاية', formatCairoDateTime(room.endsAt)],
   ];
@@ -76,7 +77,7 @@ export default function RoomDetail({ room, onBack, onChanged }) {
         </div>
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 mt-4 text-sm">
           {facts.map(([label, value]) => (
-            <div key={label} className="min-w-0"><dt className="text-[11px] text-muted font-semibold">{label}</dt><dd className="truncate" dir="auto">{value}</dd></div>
+            <div key={label} className="min-w-0"><dt className="text-[11px] text-muted font-semibold">{label}</dt><dd className="truncate"><bdi>{value}</bdi></dd></div>
           ))}
         </dl>
 

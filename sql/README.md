@@ -46,3 +46,4 @@
 
 ملفات الأصل (`supabase_setup/forum/admin/moderation/features.sql`) في ريبو التطبيق مش هنا.
 | `supabase_rooms_v1.sql` | غرف المذاكرة: جداول `rooms` و`room_seats` و`room_members` و`room_payments` و`room_invite_codes` و`room_code_attempts` ودوال الطالب والأدمن وعمود `profiles.gender` وإعدادي `rooms_control` و`rooms_limits`. الغرف بتفضل مقفولة لحد ما تفتحها من اللوحة. `tests/lib/rooms-contract.test.mjs` بيطابق الواجهة عليه | لسه مااتشغّلش (**من كلود التطبيق**، موجود هنا في الفولدر) |
+| `supabase_rooms_v1b_catalog.sql` | كتالوج الغرف العامة للطلاب، عمود `rooms.seat_price`، وتبسيط الأكواد: الطالب الدافع بيدخل الغرفة مباشرة (الأكواد لصاحب الغرفة أو المقاعد الزيادة). بيعيد تعريف `admin_create_public_room` (بـ`p_seat_price`) و`admin_confirm_payment` و`redeem_room_code`. **شغّله بعد `supabase_rooms_v1.sql`** | لسه مااتشغّلش (**من كلود التطبيق**، موجود هنا في الفولدر) |
