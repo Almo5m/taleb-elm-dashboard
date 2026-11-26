@@ -21,6 +21,7 @@ import ClientErrors from './pages/ClientErrors';
 import CatalogLessons from './pages/CatalogLessons';
 import Unlockables from './pages/Unlockables';
 import AiHub from './pages/AiHub';
+import Rooms from './pages/Rooms';
 import AuditLog from './pages/AuditLog';
 import BannedWords from './pages/BannedWords';
 import Settings from './pages/Settings';
@@ -37,6 +38,7 @@ const navItems = [
   { to: '/notifications', label: 'الإشعارات', icon: '🔔', adminOnly: true },
   { to: '/emails', label: 'الإيميلات', icon: '✉', adminOnly: true },
   { to: '/ai', label: 'المساعد الذكي', icon: '✦', adminOnly: true },
+  { to: '/rooms', label: 'الغرف', icon: '▦', adminOnly: true },
   { to: '/unlockables', label: 'المميزات المقفولة', icon: '🔒', adminOnly: true },
   { to: '/client-errors', label: 'أعطال التطبيق', icon: '⚠', adminOnly: true },
   { to: '/catalog-lessons', label: 'دروس المنهج', icon: '☷', adminOnly: true },
@@ -196,6 +198,7 @@ function Layout({ onLogout }) {
             <Route path="/ai" element={<AdminOnly><AiHub /></AdminOnly>} />
             <Route path="/ai-plans" element={<AiRedirect tab="plans" />} />
             <Route path="/ai-subscriptions" element={<AiRedirect tab="subscriptions" />} />
+            <Route path="/rooms" element={<AdminOnly><Rooms /></AdminOnly>} />
             <Route path="/unlockables" element={<AdminOnly><Unlockables /></AdminOnly>} />
             <Route path="/client-errors" element={<AdminOnly><ClientErrors /></AdminOnly>} />
             <Route path="/catalog-lessons" element={<AdminOnly><CatalogLessons /></AdminOnly>} />

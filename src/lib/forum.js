@@ -47,3 +47,33 @@ export function buildReplyFeed(replies, threads, roles) {
     };
   });
 }
+
+// ---------- الاقتباس في الردود (forum_replies.reply_to_id) ----------
+
+export const QUOTE_MAX = 80;
+
+/** مقتطف من نص: مسافات متجمّعة وقص بالحروف الكاملة (مش نص إيموجي) مع علامة قص */
+export function excerpt(text, max = QUOTE_MAX) {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  const chars = Array.from(t);
+  return chars.length <= max ? t : `${chars.slice(0, max).join('').trimEnd()}…`;
+}
+
+/**
+ * الرد اللي الرد ده بيردّ عليه: { author, excerpt } أو null لو مفيش اقتباس.
+ * بنبحث جوه ردود نفس المنشور بس (السيرفر بيفرض إن الرد المقتبس في نفس المنشور، وبيفضّي reply_to_id لو اتمسح).
+ */
+export function replyQuote(reply, replies, max = QUOTE_MAX) {
+  const id = reply?.reply_to_id;
+  if (!id) return null;
+  const quoted = (replies || []).find((r) => r.id === id);
+  if (!quoted) return null;
+  return { author: quoted.author_name || 'مستخدم', excerpt: excerpt(quoted.body, max) };
+}
+
+/** بعد مسح رد: الردود اللي كانت بتقتبسه بيتفضّى reply_to_id بتاعها (السيرفر بيعمل نفس الشيء) */
+export function clearQuotesOf(replies, deletedId) {
+  return (replies || []).filter((r) => r.id !== deletedId).map((r) => (r.reply_to_id === deletedId ? { ...r, reply_to_id: null } : r));
+}
+

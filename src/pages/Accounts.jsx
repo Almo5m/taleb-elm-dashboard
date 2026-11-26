@@ -9,6 +9,7 @@ import { fetchAll, inChunks } from '../lib/fetchAll';
 import { isMissingRelation } from '../lib/clientErrors';
 import BulkActionsPanel from '../components/BulkActionsPanel';
 import { GRADES } from '../lib/divisions';
+import { genderLabel } from '../lib/rooms';
 import PromotionPanel from '../components/PromotionPanel';
 import DistributionCard from '../components/DistributionCard';
 import {
@@ -35,6 +36,7 @@ export default function Accounts() {
   const [viewMissing, setViewMissing] = useState(false);
   const [aiMap, setAiMap] = useState({});
   const [planByUser, setPlanByUser] = useState({});
+  const [genderByUser, setGenderByUser] = useState(null); // null = العمود مش موجود لسه (الغرف مااتفعّلتش على السيرفر)
   const [counts, setCounts] = useState({ total: null, aiEnabled: null, students: null, pending: null, invalid: null });
   const [filteredStudents, setFilteredStudents] = useState(null);
   const [divisionData, setDivisionData] = useState(null);
@@ -98,13 +100,16 @@ export default function Accounts() {
       // حالة المساعد والخطة لطلاب الصفحة دي بس
       const ids = data.map((r) => r.id);
       if (ids.length) {
-        const [planRes, aiRes] = await Promise.all([
+        // الجنس بيتجاب من profiles مباشرة: الـ view متعمل بـ p.* فمبيشوفش أعمدة اتضافت بعد إنشائه
+        const [planRes, aiRes, genderRes] = await Promise.all([
           supabase.from('ai_subscriptions_view').select('user_id, plan_name').eq('effective_status', 'active').in('user_id', ids),
           sourceRef.current === VIEW ? Promise.resolve({ data: null }) : supabase.from('ai_access').select('user_id, enabled').in('user_id', ids),
+          supabase.from('profiles').select('id, gender').in('id', ids),
         ]);
         if (ticket !== ticketRef.current) return;
         // الخطط اختيارية: لو الجدول لسه مااتعملش الشارة مش بتظهر وخلاص
         setPlanByUser(planRes.error ? {} : Object.fromEntries((planRes.data || []).map((r) => [r.user_id, r.plan_name])));
+        setGenderByUser(genderRes.error ? null : Object.fromEntries((genderRes.data || []).map((r) => [r.id, r.gender])));
         if (aiRes.data) setAiMap(Object.fromEntries(aiRes.data.map((r) => [r.user_id, { enabled: r.enabled }])));
       }
       setLoading(false);
@@ -426,6 +431,7 @@ export default function Accounts() {
                     </p>
                     <p className="text-xs text-muted truncate">
                       {p.email || '—'} · {p.system || '—'} • {p.grade || '—'} {p.track ? `• ${p.track}` : ''}
+                      {genderByUser && p.role === 'student' ? ` • ${genderLabel(genderByUser[p.id])}` : ''}
                     </p>
                     <p className="text-xs text-muted mt-0.5">
                       سجّل في {new Date(p.created_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' })}

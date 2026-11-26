@@ -6,6 +6,7 @@ import { useAppUser } from '../context/AppUser';
 import { logAction } from '../lib/audit';
 import DivisionEditor from '../components/DivisionEditor';
 import StudentPlanInfo from '../components/ai/StudentPlanInfo';
+import { GENDERS, genderLabel } from '../lib/rooms';
 
 const ROLES = [
   { value: 'student', label: 'طالب' },
@@ -26,6 +27,8 @@ export default function StudentProfile() {
 
   const [form, setForm] = useState({ name: '' });
   const [savingForm, setSavingForm] = useState(false);
+  const [gender, setGender] = useState('');
+  const [savingGender, setSavingGender] = useState(false);
 
   const [ai, setAi] = useState({ enabled: false, daily_limit_override: '' });
   const [savingAiEnabled, setSavingAiEnabled] = useState(false);
@@ -57,6 +60,7 @@ export default function StudentProfile() {
     }
     setProfile(p);
     setForm({ name: p.name || '' });
+    setGender(p.gender || '');
     setAi({ enabled: accessRow?.enabled || false, daily_limit_override: accessRow?.daily_limit_override ?? '' });
     setLoading(false);
     loadAiUsage();
@@ -96,6 +100,24 @@ export default function StudentProfile() {
     setProfile((prev) => ({ ...prev, name: form.name }));
     audit('edit_profile', `تعديل بيانات ${form.name || id}`);
     toast('تم حفظ التعديلات');
+  };
+
+  // الطالب بيختار جنسه مرة واحدة من التطبيق ومبيقدرش يغيّره بعدها، فالتعديل من هنا بس
+  const saveGender = async () => {
+    const value = gender || null;
+    if ((profile.gender || null) === value) return;
+    const ok = await confirm(
+      `تغيير الجنس من "${genderLabel(profile.gender)}" إلى "${genderLabel(value)}"؟${value === null ? ' الطالب هيتطلب منه يختار تاني عند فتح التطبيق.' : ''}`,
+      { confirmLabel: 'تأكيد التغيير' }
+    );
+    if (!ok) return;
+    setSavingGender(true);
+    const { error } = await supabase.from('profiles').update({ gender: value }).eq('id', id);
+    setSavingGender(false);
+    if (error) { toast('تعذّر تعديل الجنس', 'error', error); return; }
+    setProfile((prev) => ({ ...prev, gender: value }));
+    audit('edit_gender', { changes: { الجنس: { from: genderLabel(profile.gender), to: genderLabel(value) } } });
+    toast('اتعدّل الجنس');
   };
 
   const changeRole = async (newRole) => {
@@ -237,6 +259,21 @@ export default function StudentProfile() {
         <button onClick={saveForm} disabled={savingForm} className="btn-primary">
           {savingForm ? 'جارِ الحفظ...' : 'حفظ الاسم'}
         </button>
+
+        {'gender' in profile && (
+          <div className="mt-6 pt-5 border-t border-surface-line">
+            <label className="text-xs text-muted font-semibold" htmlFor="profile-gender">الجنس</label>
+            <div className="flex items-end gap-2 mt-1 sm:max-w-md">
+              <select id="profile-gender" value={gender} onChange={(e) => setGender(e.target.value)} className="input-field">
+                <option value="">لسه ماختارش</option>
+                {GENDERS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+              </select>
+              <button onClick={saveGender} disabled={savingGender || (profile.gender || '') === gender} className="btn-ghost !px-4 !py-2 text-sm shrink-0">
+                {savingGender ? 'جارِ الحفظ...' : 'حفظ الجنس'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <DivisionEditor key={`${profile.system}|${profile.grade}|${profile.track}`} profile={profile} onSaved={(fields) => setProfile((prev) => ({ ...prev, ...fields }))} />

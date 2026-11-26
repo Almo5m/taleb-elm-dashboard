@@ -5,7 +5,7 @@ import { PageHeader, Spinner, Stamp, EmptyState, useToast, useConfirm } from '..
 import { useAppUser } from '../context/AppUser';
 import { logAction } from '../lib/audit';
 import { fetchAll, inChunks } from '../lib/fetchAll';
-import { ROLE_STAMP, avatarColumnOf, formatCairoDateTime, uniqueValues } from '../lib/forum';
+import { ROLE_STAMP, avatarColumnOf, clearQuotesOf, formatCairoDateTime, replyQuote, uniqueValues } from '../lib/forum';
 import ReplyFeed from '../components/forum/ReplyFeed';
 import ForumStatsCard from '../components/forum/ForumStatsCard';
 import ThreadAdmin from '../components/forum/ThreadAdmin';
@@ -134,7 +134,8 @@ export default function Forum() {
     if (!ok) return;
     const { error } = await supabase.from('forum_replies').delete().eq('id', replyId);
     if (error) { toast('تعذّر حذف الرد', 'error', error); return; }
-    setReplies((prev) => ({ ...prev, [threadId]: prev[threadId].filter((r) => r.id !== replyId) }));
+    // الردود اللي كانت بتقتبس الرد ده بيتفضّى اقتباسها (السيرفر بيعمل نفس الشيء)
+    setReplies((prev) => ({ ...prev, [threadId]: clearQuotesOf(prev[threadId], replyId) }));
     // لو الرد المحذوف كان "أفضل إجابة" السيرفر بيفضّي solved_reply_id، فبنعمل نفس الشيء محليًا
     setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, replies_count: Math.max(0, t.replies_count - 1), solved_reply_id: t.solved_reply_id === replyId ? null : t.solved_reply_id } : t)));
     logAction({ adminId: me?.id, adminName: me?.name || 'مشرف', action: 'delete_reply', targetType: 'reply', targetId: replyId, details: 'حذف رد من سؤال' });
@@ -317,6 +318,14 @@ export default function Forum() {
                             {r.author_id ? <Link to={`/accounts/${r.author_id}`} className="hover:underline">{r.author_name}</Link> : r.author_name}
                             {ROLE_STAMP[roles[r.author_id]] && <Stamp tone={ROLE_STAMP[roles[r.author_id]][0]}>{ROLE_STAMP[roles[r.author_id]][1]}</Stamp>}
                           </p>
+                          {(() => {
+                            const quote = replyQuote(r, replies[t.id]);
+                            return quote && (
+                              <p className="text-xs text-muted bg-surface rounded-lg px-2 py-1 my-1 border-r-2 border-accent break-words" dir="auto">
+                                ردًّا على <b>{quote.author}</b>{quote.excerpt ? `: ${quote.excerpt}` : ''}
+                              </p>
+                            );
+                          })()}
                           <p className="text-sm text-muted whitespace-pre-wrap break-words" dir="auto">{r.body}</p>
                           <p className="text-xs text-muted mt-1">{formatCairoDateTime(r.created_at)}</p>
                         </div>
