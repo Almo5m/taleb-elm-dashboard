@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState, Spinner } from '../UI';
 import { formatEgp } from '../../lib/aiPlans';
-import { loadRoomsOverview } from '../../lib/roomsApi';
+import { loadCompletions, loadRoomsOverview } from '../../lib/roomsApi';
+import { MANAGEABLE_STATUSES, completionLabel } from '../../lib/roomsContent';
 import { ROOM_KINDS, ROOM_STATUSES, audienceLabel, filterRooms, formatCairoDateTime, kindLabel } from '../../lib/rooms';
 import RoomDetail from './RoomDetail';
 import RoomStatusBadge from './RoomStatusBadge';
@@ -13,6 +14,8 @@ export default function AllRoomsTab() {
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState({ loading: true, rooms: [], error: null });
   const [filters, setFilters] = useState({ status: 'all', kind: 'all', query: '' });
+  // نسبة الإنجاز: { roomId: رقم | null }. المفتاح الغايب = لسه بيتحمّل
+  const [completions, setCompletions] = useState({});
 
   const load = useCallback(async () => {
     const { rooms, error } = await loadRoomsOverview();
@@ -22,6 +25,17 @@ export default function AllRoomsTab() {
 
   useEffect(() => { load(); }, [load]);
 
+  // get_room_overview بياخد غرفة واحدة، فبنجيب النسب على دفعات بعد ما الجدول يظهر (الغرف اللي المهام بتتدار فيها بس)
+  useEffect(() => {
+    let cancelled = false;
+    const ids = state.rooms.filter((r) => MANAGEABLE_STATUSES.includes(r.status)).map((r) => r.id).slice(0, 100);
+    setCompletions({});
+    if (ids.length) loadCompletions(ids, (batch) => setCompletions((prev) => ({ ...prev, ...batch })), () => cancelled);
+    return () => { cancelled = true; };
+  }, [state.rooms]);
+
+  const withCompletion = (r) => ({ ...r, completion: r.id in completions ? completions[r.id] : null });
+
   const openId = params.get('room');
   const open = (id) => { const next = new URLSearchParams(params); if (id) next.set('room', id); else next.delete('room'); setParams(next, { replace: true }); };
   const visible = useMemo(() => filterRooms(state.rooms, filters), [state.rooms, filters]);
@@ -29,7 +43,7 @@ export default function AllRoomsTab() {
 
   if (state.loading) return <Spinner />;
   if (state.error) return <RoomsLoadError error={state.error} onRetry={load} title="تعذّر تحميل الغرف" />;
-  if (selected) return <RoomDetail room={selected} onBack={() => open(null)} onChanged={load} />;
+  if (selected) return <RoomDetail room={withCompletion(selected)} onBack={() => open(null)} onChanged={load} />;
 
   return (
     <div>
@@ -49,10 +63,10 @@ export default function AllRoomsTab() {
         <EmptyState icon="◇" title={state.rooms.length ? 'مفيش غرف بالفلتر ده' : 'مفيش غرف لسه'} hint={state.rooms.length ? undefined : 'أنشئ غرفة عامة أو اقبل طلب غرفة خاصة.'} />
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full text-sm min-w-[960px]">
+          <table className="w-full text-sm min-w-[1040px]">
             <thead>
               <tr className="text-right text-xs text-muted border-b border-surface-line">
-                {['الاسم', 'النوع', 'الحالة', 'الفئة', 'السعة', 'نشطين', 'مقاعد مدفوعة', 'سعر المقعد', 'الإجمالي', 'صاحب الغرفة', 'النهاية'].map((h) => <th key={h} className="py-2.5 px-3 font-semibold">{h}</th>)}
+                {['الاسم', 'النوع', 'الحالة', 'الفئة', 'السعة', 'نشطين', 'مقاعد مدفوعة', 'سعر المقعد', 'الإجمالي', 'الإنجاز', 'صاحب الغرفة', 'النهاية'].map((h) => <th key={h} className="py-2.5 px-3 font-semibold">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-line">
@@ -69,6 +83,7 @@ export default function AllRoomsTab() {
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.paidSeats ?? '—'} من {r.totalSeats ?? '—'}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.seatPrice === null ? '—' : formatEgp(r.seatPrice)}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.price === null ? '—' : formatEgp(r.price)}</td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">{MANAGEABLE_STATUSES.includes(r.status) && !(r.id in completions) ? '…' : completionLabel(completions[r.id] ?? null)}</td>
                   <td className="py-2.5 px-3"><bdi>{r.ownerName || '—'}</bdi></td>
                   <td className="py-2.5 px-3 text-xs whitespace-nowrap">{formatCairoDateTime(r.endsAt)}</td>
                 </tr>

@@ -4,13 +4,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  CONTENT_RPC, buildCreateEventParams, buildCreateTaskParams, buildDeleteEventParams, buildDeleteTaskParams, buildUpdateEventParams, buildUpdateTaskParams,
+} from '../../src/lib/roomsContent.js';
+import { LIMIT_FIELDS } from '../../src/lib/rooms.js';
+import {
   ROOMS_RPC, buildApproveParams, buildConfirmPaymentParams, buildCreatePublicParams, buildReissueParams, buildRejectParams,
   buildSetStatusParams, normalizeCodeRow, normalizeMember, normalizeOverviewRow, normalizePayment,
 } from '../../src/lib/rooms.js';
 
-// v1 ثم v1b: v1b بيعيد تعريف دوال (زي admin_create_public_room) فالتعريف الأخير هو اللي شغّال على السيرفر
+// v1 ثم v1b ثم v2: v1b بيعيد تعريف دوال (زي admin_create_public_room) فالتعريف الأخير هو اللي شغّال على السيرفر
 const read = (name) => readFileSync(new URL(`../../sql/${name}`, import.meta.url), 'utf8');
-const sql = `${read('supabase_rooms_v1.sql')}\n${read('supabase_rooms_v1b_catalog.sql')}`;
+const sql = `${read('supabase_rooms_v1.sql')}\n${read('supabase_rooms_v1b_catalog.sql')}\n${read('supabase_rooms_v2_content.sql')}`;
 
 /** أسماء باراميترات الدالة من تعريفها في الـSQL */
 function sqlParams(fn) {
@@ -103,4 +107,39 @@ test('المطبِّعات بتقرا نفس أسماء الأعمدة اللي 
   assert.equal(member.joinedAt, 'v_joined_at');
   const ov = normalizeOverviewRow({ seats_paid: 1, seats_total: 4, owner_name: 'x', audience: 'mixed' });
   assert.equal(ov.availableSeats, 3);
+});
+
+test('v2: كل باراميتر بنبعته للمهام والجدول موجود في تعريف الدالة بنفس الاسم', () => {
+  const task = { title: 't', description: null, subject: null, priority: 'low', due_at: null, for_all: true, assignee_ids: null };
+  const event = { kind: 'study', title: 't', description: null, starts_at: 'a', ends_at: null, task_id: null };
+  const calls = {
+    [CONTENT_RPC.createTask]: buildCreateTaskParams('r', task),
+    [CONTENT_RPC.updateTask]: buildUpdateTaskParams('t', task),
+    [CONTENT_RPC.deleteTask]: buildDeleteTaskParams('t'),
+    [CONTENT_RPC.createEvent]: buildCreateEventParams('r', event),
+    [CONTENT_RPC.updateEvent]: buildUpdateEventParams('e', event),
+    [CONTENT_RPC.deleteEvent]: buildDeleteEventParams('e'),
+    [CONTENT_RPC.membersList]: { p_room_id: 'r' },
+    [CONTENT_RPC.tasksOverview]: { p_room_id: 'r' },
+    [CONTENT_RPC.roomOverview]: { p_room_id: 'r' },
+  };
+  for (const [fn, params] of Object.entries(calls)) {
+    const declared = sqlParams(fn);
+    assert.deepEqual(Object.keys(params).sort(), declared.sort(), fn); // نفس الأسماء بالظبط، لا أكتر ولا أقل
+  }
+});
+
+test('v2: الأعمدة اللي بنقراها وحدود الإعدادات موجودة في الـSQL', () => {
+  for (const col of ['id', 'room_id', 'kind', 'title', 'description', 'starts_at', 'ends_at', 'task_id']) {
+    assert.ok(sqlColumns('room_events').includes(col), `room_events.${col}`);
+  }
+  for (const key of ['max_tasks_per_room', 'max_events_per_room']) {
+    assert.ok(LIMIT_FIELDS.some((f) => f.key === key), key);
+    assert.ok(sql.includes(`'${key}'`), `${key} في الـSQL`);
+  }
+  // مفاتيح الردود اللي الواجهة بتقراها
+  for (const key of ["'completion_percent'", "'assignees'", "'user_id', m.user_id, 'name', p.name", "'tasks_done'"]) assert.ok(sql.includes(key), key);
+  // القيم المسموحة في الواجهة هي نفسها قيود الـSQL
+  assert.ok(sql.includes("priority in ('low', 'medium', 'high')"));
+  assert.ok(sql.includes("kind in ('study', 'deadline', 'exam', 'review', 'other')"));
 });

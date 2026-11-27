@@ -88,7 +88,7 @@ test('الحدود: الافتراضي والفحص', () => {
   const form = limitsToForm(null);
   assert.deepEqual(form, {
     max_public_capacity: '30', max_private_capacity: '10', max_rooms_per_student: '3', max_pending_requests_per_student: '2',
-    grace_days: '3', code_attempts_max: '5', code_attempts_window_minutes: '10',
+    grace_days: '3', code_attempts_max: '5', code_attempts_window_minutes: '10', max_tasks_per_room: '200', max_events_per_room: '200',
   });
   assert.equal(limitsToForm({ grace_days: 7, code_attempts_max: 0, max_public_capacity: 'x' }).grace_days, '7');
   assert.equal(limitsToForm({ code_attempts_max: 0 }).code_attempts_max, '5');

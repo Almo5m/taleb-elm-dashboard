@@ -3,6 +3,7 @@ import { useConfirm, useToast } from '../UI';
 import { useAppUser } from '../../context/AppUser';
 import { logAction } from '../../lib/audit';
 import { formatEgp } from '../../lib/aiPlans';
+import { completionLabel } from '../../lib/roomsContent';
 import { callRoomRpc } from '../../lib/roomsApi';
 import {
   CONFIRM_STATUSES, ROOMS_RPC, SETTABLE_STATUSES, buildSetStatusParams, audienceLabel, formatCairoDateTime,
@@ -12,12 +13,16 @@ import RoomStatusBadge from './RoomStatusBadge';
 import RoomMembersPanel from './RoomMembersPanel';
 import PaymentsLog from './PaymentsLog';
 import RoomCodesPanel from './RoomCodesPanel';
+import RoomTasksPanel from './RoomTasksPanel';
+import RoomSchedulePanel from './RoomSchedulePanel';
 
 // السيرفر بيرفض تغيير حالة الطلبات (قبل القبول أو بعد الرفض)
 const LOCKED_STATUSES = ['pending_approval', 'rejected'];
 
 const TABS = [
   { key: 'members', label: 'الأعضاء' },
+  { key: 'tasks', label: 'المهام' },
+  { key: 'schedule', label: 'الجدول' },
   { key: 'payments', label: 'المدفوعات' },
   { key: 'codes', label: 'الأكواد' },
 ];
@@ -62,6 +67,7 @@ export default function RoomDetail({ room, onBack, onChanged }) {
     ['مقاعد مدفوعة', room.paidSeats !== null || room.totalSeats !== null ? `${room.paidSeats ?? '—'} من ${room.totalSeats ?? '—'}` : '—'],
     ['سعر المقعد', room.seatPrice === null ? '—' : formatEgp(room.seatPrice)],
     ['السعر الإجمالي', room.price === null ? '—' : formatEgp(room.price)],
+    ['نسبة الإنجاز', completionLabel(room.completion)],
     ['صاحب الغرفة', room.ownerName || '—'],
     ['تاريخ النهاية', formatCairoDateTime(room.endsAt)],
   ];
@@ -108,6 +114,8 @@ export default function RoomDetail({ room, onBack, onChanged }) {
 
       <div className="card p-4">
         {tab === 'members' && <RoomMembersPanel roomId={room.id} />}
+        {tab === 'tasks' && <RoomTasksPanel room={room} />}
+        {tab === 'schedule' && <RoomSchedulePanel room={room} />}
         {tab === 'payments' && <PaymentsLog roomId={room.id} />}
         {tab === 'codes' && <RoomCodesPanel room={room} />}
       </div>

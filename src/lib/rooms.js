@@ -200,6 +200,8 @@ export const LIMIT_FIELDS = [
   { key: 'grace_days', label: 'أيام السماح بعد انتهاء دورة الغرفة المستمرة', default: 3 },
   { key: 'code_attempts_max', label: 'محاولات الكود الغلط قبل القفل', default: 5 },
   { key: 'code_attempts_window_minutes', label: 'مدة عدّ المحاولات (دقيقة)', default: 10 },
+  { key: 'max_tasks_per_room', label: 'أقصى عدد مهام في الغرفة', default: 200 },
+  { key: 'max_events_per_room', label: 'أقصى عدد أحداث في جدول الغرفة', default: 200 },
 ];
 
 export const LIMIT_MAX = 100000;

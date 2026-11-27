@@ -2,6 +2,7 @@
 import { supabase } from '../supabaseClient';
 import { inChunks } from './fetchAll';
 import { ROOMS_RPC, normalizeOverviewRow, normalizePayment } from './rooms';
+import { CONTENT_RPC, activeMembers, completionPercent, normalizeTasks } from './roomsContent';
 
 /** استدعاء دالة إدارية. بيرجّع { data, error } زي Supabase */
 export const callRoomRpc = (name, params) => supabase.rpc(name, params);
@@ -50,4 +51,37 @@ export async function loadPayments({ roomId = null, from = 0, size = PAGE } = {}
   const rows = (data || []).map(normalizePayment);
   const { map } = await fetchProfileMap(rows.flatMap((r) => [r.payerId, r.confirmedBy]));
   return { rows, people: map, hasMore: rows.length === size, error: null };
+}
+
+/** مهام الغرفة بمسؤوليها وتقدمهم (room_tasks_overview) */
+export async function loadRoomTasks(roomId) {
+  const { data, error } = await supabase.rpc(CONTENT_RPC.tasksOverview, { p_room_id: roomId });
+  return error ? { tasks: [], error } : { tasks: normalizeTasks(data), error: null };
+}
+
+/** الأعضاء النشطين لاختيار مسؤولي المهمة (room_members_list) */
+export async function loadActiveMembers(roomId) {
+  const { data, error } = await supabase.rpc(CONTENT_RPC.membersList, { p_room_id: roomId });
+  return error ? { members: [], error } : { members: activeMembers(data), error: null };
+}
+
+const COMPLETION_BATCH = 6;
+
+/**
+ * نسبة إنجاز كل غرفة (get_room_overview بياخد غرفة واحدة)، على دفعات صغيرة عشان مانضغطش السيرفر.
+ * onBatch بيتنادى بعد كل دفعة بـ { roomId: percent|null } فالجدول بيتملي تدريجيًا. أي فشل لغرفة = null.
+ */
+export async function loadCompletions(roomIds, onBatch, isCancelled = () => false) {
+  for (let i = 0; i < roomIds.length; i += COMPLETION_BATCH) {
+    if (isCancelled()) return;
+    const part = roomIds.slice(i, i + COMPLETION_BATCH);
+    const results = await Promise.all(
+      part.map(async (id) => {
+        const { data, error } = await supabase.rpc(CONTENT_RPC.roomOverview, { p_room_id: id });
+        return [id, error ? null : completionPercent(data)];
+      })
+    );
+    if (isCancelled()) return;
+    onBatch(Object.fromEntries(results));
+  }
 }
