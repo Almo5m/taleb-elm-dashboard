@@ -202,7 +202,23 @@ export const LIMIT_FIELDS = [
   { key: 'code_attempts_window_minutes', label: 'مدة عدّ المحاولات (دقيقة)', default: 10 },
   { key: 'max_tasks_per_room', label: 'أقصى عدد مهام في الغرفة', default: 200 },
   { key: 'max_events_per_room', label: 'أقصى عدد أحداث في جدول الغرفة', default: 200 },
+  // المحادثة والإشراف (supabase_rooms_v3_chat.sql)
+  { key: 'max_message_length', label: 'أقصى طول رسالة (حرف)', default: 500, chat: true },
+  { key: 'max_announcement_length', label: 'أقصى طول إعلان (حرف)', default: 1000, chat: true },
+  { key: 'chat_rate_per_minute', label: 'أقصى رسايل للعضو في الدقيقة', default: 10, chat: true },
+  { key: 'chat_page_size', label: 'عدد الرسايل في كل تحميل (أقصاه 100)', default: 50, max: 100, chat: true },
+  { key: 'max_pinned_messages', label: 'أقصى رسايل مثبتة في الغرفة', default: 3, chat: true },
+  { key: 'max_reports_per_day', label: 'أقصى بلاغات للطالب في اليوم', default: 10, chat: true },
+  { key: 'chat_retention_days', label: 'أيام الاحتفاظ بالرسايل (الأقدم بيتمسح ما عدا المثبتة)', default: 90, chat: true },
+  { key: 'terms_version', label: 'نسخة شروط الإشراف (زوّدها لو غيّرت الشروط)', default: 1, chat: true },
+  // الإشعارات (supabase_rooms_v4_notifications.sql)
+  { key: 'reminder_minutes', label: 'تذكير قبل ميعاد الجلسة/الاختبار/التسليم بكام دقيقة', default: 30, chat: true },
+  { key: 'task_reminder_hours', label: 'تذكير قبل موعد المهمة بكام ساعة (لمن لسه ماخلّصهاش)', default: 24, chat: true },
+  { key: 'notifications_retention_days', label: 'أيام الاحتفاظ بالإشعارات (الأقدم بيتمسح)', default: 30, chat: true },
 ];
+
+// مفاتيح true/false في rooms_limits
+export const LIMIT_FLAGS = [{ key: 'realtime_enabled', default: true }];
 
 export const LIMIT_MAX = 100000;
 
@@ -213,17 +229,24 @@ export function limitsToForm(raw) {
     const v = raw && raw[key];
     form[key] = String(Number.isInteger(v) && v > 0 ? v : fallback);
   }
+  for (const { key, default: fallback } of LIMIT_FLAGS) {
+    const v = raw && raw[key];
+    form[key] = typeof v === 'boolean' ? v : fallback;
+  }
   return form;
 }
 
 export function validateLimits(form) {
   const value = {};
-  for (const { key, label } of LIMIT_FIELDS) {
+  for (const { key, label, max = LIMIT_MAX } of LIMIT_FIELDS) {
     const n = toInt(form[key] ?? '');
-    if (!Number.isInteger(n) || n < 1 || n > LIMIT_MAX) {
-      return { error: `"${label}" لازم يكون رقم صحيح موجب (من 1 لـ ${LIMIT_MAX})`, value: null };
+    if (!Number.isInteger(n) || n < 1 || n > max) {
+      return { error: `"${label}" لازم يكون رقم صحيح موجب (من 1 لـ ${max})`, value: null };
     }
     value[key] = n;
+  }
+  for (const { key, default: fallback } of LIMIT_FLAGS) {
+    value[key] = typeof form[key] === 'boolean' ? form[key] : fallback;
   }
   return { error: null, value };
 }
@@ -236,8 +259,14 @@ export function limitChanges(beforeForm, afterValue) {
   for (const { key, label } of LIMIT_FIELDS) {
     if (Number(beforeForm[key]) !== afterValue[key]) changes[label] = { from: Number(beforeForm[key]), to: afterValue[key] };
   }
+  for (const { key } of LIMIT_FLAGS) {
+    if (beforeForm[key] !== afterValue[key]) changes['المحادثة اللحظية (Realtime)'] = { from: beforeForm[key] ? 'شغّالة' : 'متوقفة', to: afterValue[key] ? 'شغّالة' : 'متوقفة' };
+  }
   return changes;
 }
+
+/** رفع نسخة الشروط معناه إن كل الطلاب هيوافقوا من جديد قبل ما يكتبوا، فبنأكد قبل الحفظ */
+export const termsVersionRaised = (beforeForm, afterValue) => afterValue.terms_version > Number(beforeForm.terms_version);
 
 // ---------- مدة الغرفة (مشتركة بين قبول الطلب والغرفة العامة) ----------
 

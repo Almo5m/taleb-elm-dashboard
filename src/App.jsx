@@ -22,6 +22,8 @@ import CatalogLessons from './pages/CatalogLessons';
 import Unlockables from './pages/Unlockables';
 import AiHub from './pages/AiHub';
 import Rooms from './pages/Rooms';
+import RoomsModeration from './pages/RoomsModeration';
+import { countModerationBacklog } from './lib/roomsApi';
 import AuditLog from './pages/AuditLog';
 import BannedWords from './pages/BannedWords';
 import Settings from './pages/Settings';
@@ -39,6 +41,7 @@ const navItems = [
   { to: '/emails', label: 'الإيميلات', icon: '✉', adminOnly: true },
   { to: '/ai', label: 'المساعد الذكي', icon: '✦', adminOnly: true },
   { to: '/rooms', label: 'الغرف', icon: '▦', adminOnly: true },
+  { to: '/rooms-moderation', label: 'الإشراف على الغرف', icon: '⚖', adminOnly: true },
   { to: '/unlockables', label: 'المميزات المقفولة', icon: '🔒', adminOnly: true },
   { to: '/client-errors', label: 'أعطال التطبيق', icon: '⚠', adminOnly: true },
   { to: '/catalog-lessons', label: 'دروس المنهج', icon: '☷', adminOnly: true },
@@ -51,7 +54,7 @@ const navItems = [
   { to: '/profile', label: 'الملف الشخصي', icon: '⚉' },
 ];
 
-function Sidebar({ onLogout, mobileOpen, setMobileOpen, pendingReports }) {
+function Sidebar({ onLogout, mobileOpen, setMobileOpen, pendingReports, roomsBacklog }) {
   const me = useAppUser();
   const isAdmin = me?.role === 'admin';
   const visibleItems = navItems.filter((item) => !item.adminOnly || isAdmin);
@@ -104,6 +107,11 @@ function Sidebar({ onLogout, mobileOpen, setMobileOpen, pendingReports }) {
                   {isActive && <span className="absolute -right-5 top-1/2 -translate-y-1/2 w-2.5 h-6 bg-accent rounded-l-full" />}
                   <span className={`w-5 text-center ${isActive ? 'text-accent' : ''}`}>{item.icon}</span>
                   <span className="flex-1 min-w-0">{item.label}</span>
+                  {item.to === '/rooms-moderation' && roomsBacklog > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-coral text-white text-[11px] font-bold">
+                      {roomsBacklog > 99 ? '99+' : roomsBacklog}
+                    </span>
+                  )}
                   {item.to === '/reports' && pendingReports > 0 && (
                     <span className="min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-coral text-white text-[11px] font-bold">
                       {pendingReports > 99 ? '99+' : pendingReports}
@@ -146,6 +154,20 @@ function Layout({ onLogout }) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pendingReports, setPendingReports] = useState(0);
+  const [roomsBacklog, setRoomsBacklog] = useState(0);
+
+  // بلاغات الغرف المفتوحة + طلبات حذف الرسايل المعلّقة. بيتحدّث كل دقيقتين وبعد أي قرار إشراف.
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      const total = await countModerationBacklog();
+      if (active && total !== null) setRoomsBacklog(total);
+    };
+    refresh();
+    const timer = setInterval(refresh, 120000);
+    window.addEventListener('rooms-moderation-changed', refresh);
+    return () => { active = false; clearInterval(timer); window.removeEventListener('rooms-moderation-changed', refresh); };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -172,7 +194,7 @@ function Layout({ onLogout }) {
 
   return (
     <div className="min-h-screen flex bg-surface">
-      <Sidebar onLogout={onLogout} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} pendingReports={pendingReports} />
+      <Sidebar onLogout={onLogout} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} pendingReports={pendingReports} roomsBacklog={roomsBacklog} />
 
       <div className="flex-1 min-w-0">
         <header className="lg:hidden sticky top-0 z-20 bg-surface/90 backdrop-blur border-b border-surface-line px-4 py-3 flex items-center justify-between">
@@ -199,6 +221,7 @@ function Layout({ onLogout }) {
             <Route path="/ai-plans" element={<AiRedirect tab="plans" />} />
             <Route path="/ai-subscriptions" element={<AiRedirect tab="subscriptions" />} />
             <Route path="/rooms" element={<AdminOnly><Rooms /></AdminOnly>} />
+            <Route path="/rooms-moderation" element={<AdminOnly><RoomsModeration /></AdminOnly>} />
             <Route path="/unlockables" element={<AdminOnly><Unlockables /></AdminOnly>} />
             <Route path="/client-errors" element={<AdminOnly><ClientErrors /></AdminOnly>} />
             <Route path="/catalog-lessons" element={<AdminOnly><CatalogLessons /></AdminOnly>} />

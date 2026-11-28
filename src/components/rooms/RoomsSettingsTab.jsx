@@ -4,7 +4,7 @@ import { useAppUser } from '../../context/AppUser';
 import { logAction } from '../../lib/audit';
 import { fetchSetting, writeSetting } from '../../lib/appSettings';
 import {
-  CONTROL_KEY, CONTROL_LEVELS, CONTROL_MESSAGE_MAX, LIMITS_KEY, LIMIT_FIELDS,
+  CONTROL_KEY, CONTROL_LEVELS, CONTROL_MESSAGE_MAX, LIMITS_KEY, LIMIT_FIELDS, termsVersionRaised,
   controlChanges, controlToValue, limitChanges, limitsToForm, limitsToValue, normalizeControl, validateControl, validateLimits,
 } from '../../lib/rooms';
 import CodeAttemptsCard from './CodeAttemptsCard';
@@ -88,6 +88,10 @@ export default function RoomsSettingsTab() {
   const saveLimits = async () => {
     const { error: problem, value } = validateLimits(limits);
     if (problem) { toast(problem, 'error'); return; }
+    if (termsVersionRaised(savedLimits, value)) {
+      const ok = await confirm('رفع نسخة شروط الإشراف معناه إن كل الطلاب هيوافقوا على الشروط من جديد قبل ما يكتبوا في أي محادثة. متأكد؟', { confirmLabel: 'رفع النسخة' });
+      if (!ok) return;
+    }
     setBusy(true);
     const { error } = await writeSetting(LIMITS_KEY, limitsToValue(value, raw.limits));
     setBusy(false);
@@ -167,13 +171,30 @@ export default function RoomsSettingsTab() {
       <div className="card p-5">
         <p className="font-messiri font-bold mb-4">الحدود</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {LIMIT_FIELDS.map(({ key, label }) => (
+          {LIMIT_FIELDS.filter((f) => !f.chat).map(({ key, label }) => (
             <div key={key}>
               <label className="text-xs text-muted font-semibold" htmlFor={`limit-${key}`}>{label}</label>
               <input id={`limit-${key}`} type="number" min="1" value={limits[key]} onChange={(e) => setLimits((prev) => ({ ...prev, [key]: e.target.value }))} className="input-field mt-1" dir="ltr" />
             </div>
           ))}
         </div>
+        <p className="font-semibold text-sm mt-6 mb-3">المحادثة والإشراف والإشعارات</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {LIMIT_FIELDS.filter((f) => f.chat).map(({ key, label, max }) => (
+            <div key={key}>
+              <label className="text-xs text-muted font-semibold" htmlFor={`limit-${key}`}>{label}</label>
+              <input id={`limit-${key}`} type="number" min="1" max={max} value={limits[key]} onChange={(e) => setLimits((prev) => ({ ...prev, [key]: e.target.value }))} className="input-field mt-1" dir="ltr" />
+            </div>
+          ))}
+        </div>
+        <label className="flex items-start gap-3 cursor-pointer mt-4 bg-surface rounded-xl p-3">
+          <input type="checkbox" checked={!!limits.realtime_enabled} onChange={(e) => setLimits((prev) => ({ ...prev, realtime_enabled: e.target.checked }))} className="w-5 h-5 accent-forest mt-0.5" />
+          <span>
+            <span className="font-semibold text-sm block">المحادثة اللحظية (Realtime): {limits.realtime_enabled ? 'شغّالة' : 'متوقفة'}</span>
+            <span className="text-[11px] text-muted block">اقفلها لو الاتصالات اللحظية زادت عن حد خطة Supabase. المحادثة هتفضل شغّالة بالاستطلاع كل ٨ ثواني وهي مفتوحة بدل الاتصال اللحظي.</span>
+          </span>
+        </label>
+        <p className="text-[11px] text-muted mt-2">تنضيف الرسايل والإشعارات الأقدم من مدة الاحتفاظ، وتذكيرات المواعيد، بيشتغلوا بس لو فعّلت جدولة pg_cron (السطور المعلّقة في آخر ملفي v3 وv4).</p>
         <button type="button" onClick={saveLimits} disabled={busy} className="btn-primary mt-4">حفظ الحدود</button>
       </div>
 

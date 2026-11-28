@@ -85,3 +85,68 @@ export async function loadCompletions(roomIds, onBatch, isCancelled = () => fals
     onBatch(Object.fromEntries(results));
   }
 }
+
+/** أسماء الغرف من جدول rooms (على دفعات) */
+export async function fetchRoomNames(ids) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const map = {};
+  if (unique.length === 0) return { map, error: null };
+  const { error } = await inChunks(unique, async (part) => {
+    const res = await supabase.from('rooms').select('id, name').in('id', part);
+    (res.data || []).forEach((r) => { map[r.id] = r.name; });
+    return res;
+  });
+  return { map, error };
+}
+
+const MESSAGE_COLUMNS = 'id, room_id, author_id, body, kind, is_pinned, hidden_at, hidden_reason, deleted_at, created_at';
+
+/** رسايل بالـid (الأدمن بيشوف المخفي والمحذوف كمان) */
+export async function fetchMessagesByIds(ids) {
+  const unique = [...new Set(ids.filter((id) => id !== null && id !== undefined))];
+  const map = {};
+  if (unique.length === 0) return { map, error: null };
+  const { error } = await inChunks(unique, async (part) => {
+    const res = await supabase.from('room_messages').select(MESSAGE_COLUMNS).in('id', part);
+    (res.data || []).forEach((m) => { map[m.id] = m; });
+    return res;
+  });
+  return { map, error };
+}
+
+/** رسايل الغرفة الأحدث الأول (من الجدول مباشرة: فيها المخفي والمحذوف للأدمن). beforeId للصفحة الأقدم. */
+export async function loadRoomMessages(roomId, { beforeId = null, size = 50 } = {}) {
+  let query = supabase.from('room_messages').select(MESSAGE_COLUMNS).eq('room_id', roomId).order('id', { ascending: false }).limit(size);
+  if (beforeId !== null) query = query.lt('id', beforeId);
+  const { data, error } = await query;
+  return error ? { rows: [], error } : { rows: data || [], hasMore: (data || []).length === size, error: null };
+}
+
+/** آخر رسايل قبل رسالة معينة (سياق البلاغ) */
+export const loadMessageContext = (roomId, beforeId, size = 10) => loadRoomMessages(roomId, { beforeId, size });
+
+/** عدد رسايل الغرفة آخر ٧ أيام */
+export async function countRecentMessages(roomId) {
+  const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+  const { count, error } = await supabase.from('room_messages').select('id', { count: 'exact', head: true }).eq('room_id', roomId).gt('created_at', since);
+  return error ? { count: null, error } : { count: count || 0, error: null };
+}
+
+/** تاريخ عقوبات طالب (الأحدث الأول) */
+export async function loadSanctionHistory(userId) {
+  const { data, error } = await supabase.from('room_sanctions').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(30);
+  return error ? { rows: [], error } : { rows: data || [], error: null };
+}
+
+/** إشعار الشريط الجانبي إن أرقام الإشراف اتغيّرت */
+export const notifyModerationChanged = () => window.dispatchEvent(new Event('rooms-moderation-changed'));
+
+/** عدد الحالات اللي مستنية قرار: بلاغات مفتوحة + طلبات حذف معلّقة */
+export async function countModerationBacklog() {
+  const [reports, removals] = await Promise.all([
+    supabase.from('room_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+    supabase.from('room_message_removal_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+  ]);
+  if (reports.error || removals.error) return null;
+  return (reports.count || 0) + (removals.count || 0);
+}

@@ -8,13 +8,17 @@ import {
 } from '../../src/lib/roomsContent.js';
 import { LIMIT_FIELDS } from '../../src/lib/rooms.js';
 import {
+  BANNED_WORDS_KEY, MODERATION_RPC, REPORT_CATEGORIES, SANCTION_LEVELS, buildAnnouncementParams, buildApplySanctionParams, buildDecideRemovalParams,
+  buildDecideReviewParams, buildDeleteMessageParams, buildPinParams, buildResolveReportParams, buildRevokeSanctionParams,
+} from '../../src/lib/roomsModeration.js';
+import {
   ROOMS_RPC, buildApproveParams, buildConfirmPaymentParams, buildCreatePublicParams, buildReissueParams, buildRejectParams,
   buildSetStatusParams, normalizeCodeRow, normalizeMember, normalizeOverviewRow, normalizePayment,
 } from '../../src/lib/rooms.js';
 
-// v1 ثم v1b ثم v2: v1b بيعيد تعريف دوال (زي admin_create_public_room) فالتعريف الأخير هو اللي شغّال على السيرفر
+// v1 ثم v1b ثم v2 ثم v3 ثم v4: v1b بيعيد تعريف دوال (زي admin_create_public_room) فالتعريف الأخير هو اللي شغّال على السيرفر
 const read = (name) => readFileSync(new URL(`../../sql/${name}`, import.meta.url), 'utf8');
-const sql = `${read('supabase_rooms_v1.sql')}\n${read('supabase_rooms_v1b_catalog.sql')}\n${read('supabase_rooms_v2_content.sql')}`;
+const sql = `${read('supabase_rooms_v1.sql')}\n${read('supabase_rooms_v1b_catalog.sql')}\n${read('supabase_rooms_v2_content.sql')}\n${read('supabase_rooms_v3_chat.sql')}\n${read('supabase_rooms_v4_notifications.sql')}`;
 
 /** أسماء باراميترات الدالة من تعريفها في الـSQL */
 function sqlParams(fn) {
@@ -142,4 +146,68 @@ test('v2: الأعمدة اللي بنقراها وحدود الإعدادات �
   // القيم المسموحة في الواجهة هي نفسها قيود الـSQL
   assert.ok(sql.includes("priority in ('low', 'medium', 'high')"));
   assert.ok(sql.includes("kind in ('study', 'deadline', 'exam', 'review', 'other')"));
+});
+
+test('v3: كل باراميتر بنبعته للإشراف موجود في تعريف الدالة بنفس الاسم', () => {
+  const calls = {
+    [MODERATION_RPC.resolveReport]: buildResolveReportParams('r', 'resolved', null),
+    [MODERATION_RPC.decideRemoval]: buildDecideRemovalParams('q', true, null),
+    [MODERATION_RPC.deleteMessage]: buildDeleteMessageParams(1, 'س'),
+    [MODERATION_RPC.decideReview]: buildDecideReviewParams('q', 'resolved', null),
+    [MODERATION_RPC.applySanction]: buildApplySanctionParams({ user_id: 'u', room_id: null, level: 'ban', reason: 'س', report_id: null, expires_at: null }),
+    [MODERATION_RPC.revokeSanction]: buildRevokeSanctionParams('s'),
+    [MODERATION_RPC.postAnnouncement]: buildAnnouncementParams('r', 'ب', false),
+    [MODERATION_RPC.setPinned]: buildPinParams(1, true),
+  };
+  for (const [fn, params] of Object.entries(calls)) {
+    assert.deepEqual(Object.keys(params).sort(), sqlParams(fn).sort(), fn); // نفس الأسماء بالظبط
+  }
+});
+
+test('v3: أعمدة جداول الإشراف والرسايل موجودة في الـSQL', () => {
+  const need = {
+    room_reports: ['id', 'room_id', 'reporter_id', 'message_id', 'target_user_id', 'category', 'details', 'status', 'decision_note', 'created_at'],
+    room_message_removal_requests: ['id', 'room_id', 'message_id', 'requested_by', 'reason', 'status', 'decision_note', 'created_at'],
+    room_member_review_requests: ['id', 'room_id', 'requested_by', 'target_user_id', 'reason', 'status', 'decision_note', 'created_at'],
+    room_sanctions: ['id', 'user_id', 'room_id', 'level', 'reason', 'report_id', 'decided_by', 'expires_at', 'revoked_at', 'created_at'],
+    room_messages: ['id', 'room_id', 'author_id', 'body', 'kind', 'is_pinned', 'hidden_at', 'hidden_reason', 'deleted_at', 'created_at'],
+  };
+  for (const [table, cols] of Object.entries(need)) {
+    const declared = sqlColumns(table);
+    for (const col of cols) assert.ok(declared.includes(col), `${table}.${col}`);
+  }
+});
+
+test('v3: تصنيفات البلاغات ومستويات العقوبة في الواجهة هي نفسها قيود الـSQL', () => {
+  const sqlList = (re) => [...sql.match(re)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
+  assert.deepEqual(REPORT_CATEGORIES.map((c) => c.value).sort(), sqlList(/category text not null check \(category in \(([^)]*)\)/));
+  assert.deepEqual(SANCTION_LEVELS.map((l) => l.value).sort(), sqlList(/level text not null check \(level in \(([^)]*)\)/));
+});
+
+test('v3: مفاتيح الإعدادات (كلمات الغرف والحدود الجديدة) موجودة في الـSQL', () => {
+  assert.ok(sql.includes(`'${BANNED_WORDS_KEY}'`));
+  const chatKeys = ['max_message_length', 'max_announcement_length', 'chat_rate_per_minute', 'chat_page_size', 'max_pinned_messages', 'max_reports_per_day', 'chat_retention_days', 'realtime_enabled', 'terms_version'];
+  for (const key of [...chatKeys, 'reminder_minutes', 'task_reminder_hours', 'notifications_retention_days']) assert.ok(sql.includes(`"${key}"`), `${key} في الـSQL`);
+  for (const key of ['reminder_minutes', 'task_reminder_hours', 'notifications_retention_days']) assert.ok(LIMIT_FIELDS.some((f) => f.key === key), key);
+  // الحد الأقصى لحجم الصفحة في الـSQL ١٠٠ زي الواجهة
+  assert.ok(sql.includes('least(greatest(coalesce(p_limit, public._rooms_limit(\'chat_page_size\', 50)), 1), 100)'));
+  assert.equal(LIMIT_FIELDS.find((f) => f.key === 'chat_page_size').max, 100);
+});
+
+test('v4: الإشعارات تتولّد بالسيرفر، واللوحة مش بتبعت حاجة منها', () => {
+  assert.ok(sql.includes('create table if not exists public.room_notifications'));
+  for (const col of ['id', 'user_id', 'room_id', 'kind', 'title', 'body', 'ref_id', 'created_at', 'read_at', 'push_sent_at', 'push_attempts']) {
+    assert.ok(sqlColumns('room_notifications').includes(col), col);
+  }
+  // مفيش دالة إدارية في v4: اللوحة مالهاش استدعاءات هناك
+  const v4 = read('supabase_rooms_v4_notifications.sql');
+  assert.ok(!/function public\.admin_/.test(v4));
+});
+
+test('v4: سياسة قراءة الإشعارات للطالب صاحبها بس (الأدمن مش مسموح له يقراها)', () => {
+  // ده سبب إن سجل الإشعارات للأدمن مش مبني: لازم سياسة جديدة بـ is_admin() من السيرفر الأول.
+  const v4 = read('supabase_rooms_v4_notifications.sql');
+  const policy = v4.match(/create policy "room_notifications_own"[\s\S]*?;/)[0];
+  assert.ok(policy.includes('user_id = auth.uid()'));
+  assert.ok(!policy.includes('is_admin'));
 });
