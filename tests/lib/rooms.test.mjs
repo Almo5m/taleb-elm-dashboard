@@ -92,6 +92,7 @@ test('الحدود: الافتراضي والفحص', () => {
     max_message_length: '500', max_announcement_length: '1000', chat_rate_per_minute: '10', chat_page_size: '50', max_pinned_messages: '3',
     max_reports_per_day: '10', chat_retention_days: '90', terms_version: '1', reminder_minutes: '30', task_reminder_hours: '24',
     notifications_retention_days: '30', realtime_enabled: true,
+    max_free_rooms_per_student: '1', max_active_challenges: '3', max_challenges_per_room: '50', max_challenge_log_per_call: '50', max_focus_sessions_per_day: '20',
   });
   assert.equal(limitsToForm({ grace_days: 7, code_attempts_max: 0, max_public_capacity: 'x' }).grace_days, '7');
   assert.equal(limitsToForm({ code_attempts_max: 0 }).code_attempts_max, '5');
@@ -265,7 +266,7 @@ test('كل الغرف: تطبيع صف admin_rooms_overview (الأعمدة با
     owner_id: 'u1', owner_name: 'منى', active_members: 4, seats_paid: 3, seats_total: 10, ends_at: '2026-12-01T00:00:00Z', created_at: 't',
   });
   assert.deepEqual(row, {
-    id: 'r1', name: 'أ', kind: 'public', status: 'active', audience: 'girls', capacity: 10, minMembers: 3, price: '500.00', seatPrice: null, ownerId: 'u1',
+    id: 'r1', name: 'أ', kind: 'public', status: 'active', audience: 'girls', capacity: 10, minMembers: 3, price: '500.00', seatPrice: null, rewardQuota: null, rewardUsed: null, ownerId: 'u1',
     ownerName: 'منى', activeMembers: 4, paidSeats: 3, totalSeats: 10, availableSeats: 7, endsAt: '2026-12-01T00:00:00Z', createdAt: 't',
   });
   assert.equal(normalizeOverviewRow({ id: 'x', seats_paid: '2', seats_total: '5' }).availableSeats, 3); // bigint ممكن يجي نص

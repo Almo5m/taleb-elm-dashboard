@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { supabase } from '../../supabaseClient';
 import { useToast } from '../UI';
 import { useAppUser } from '../../context/AppUser';
 import { logAction } from '../../lib/audit';
@@ -7,6 +8,7 @@ import {
   AUDIENCES, PUBLIC_ROOM_LIMITS, ROOMS_RPC, buildCreatePublicParams, cairoToday, emptyPublicRoomForm,
   roomErrorText, validatePublicRoomForm,
 } from '../../lib/rooms';
+import { validateRewardQuota } from '../../lib/roomsGrowth';
 import DurationFields from './DurationFields';
 
 // إنشاء غرفة عامة. بتبدأ "بتتجمّع" وبتتفعّل لوحدها لما الأعضاء النشطين يوصلوا للحد الأدنى.
@@ -31,8 +33,11 @@ export default function PublicRoomForm({ onCreated }) {
   const submit = async () => {
     const { error: problem, values } = validatePublicRoomForm(form);
     if (problem) { setError(problem); return; }
+    // مقاعد المكافآت اختيارية (فاضي = ٠ = الغرفة مش مؤهلة) ولازم تكون ≤ السعة
+    const quota = validateRewardQuota(form.reward_seat_quota === '' ? '0' : form.reward_seat_quota, { capacity: values.capacity });
+    if (quota.error) { setError(quota.error); return; }
     setSaving(true);
-    const { error: rpcError } = await callRoomRpc(ROOMS_RPC.createPublic, buildCreatePublicParams(values));
+    const { data, error: rpcError } = await callRoomRpc(ROOMS_RPC.createPublic, buildCreatePublicParams(values));
     setSaving(false);
     if (rpcError) {
       toast(roomErrorText(rpcError, 'تعذّر إنشاء الغرفة'), 'error', rpcError);
@@ -42,6 +47,11 @@ export default function PublicRoomForm({ onCreated }) {
       adminId: me?.id, adminName: me?.name || 'أدمن', action: 'room_create_public', targetType: 'room', targetId: null,
       details: `إنشاء غرفة عامة "${values.name}" (سعة ${values.capacity}، حد أدنى ${values.min_members}، ${values.seat_price !== null ? `سعر المقعد ${values.seat_price} ج` : `إجمالي ${values.total_price} ج`})`,
     });
+    // reward_seat_quota مش باراميتر في الدالة: تعديل مباشر على rooms بصلاحية الأدمن بعد الإنشاء
+    if (quota.value > 0 && data) {
+      const { error: quotaError } = await supabase.from('rooms').update({ reward_seat_quota: quota.value }).eq('id', data);
+      if (quotaError) toast('الغرفة اتعملت لكن مقاعد المكافآت ماتحفظتش. عدّلها من تاب «النشاط» جوه الغرفة', 'error', quotaError);
+    }
     toast(`اتعملت الغرفة "${values.name}" وهي بتتجمّع`);
     setForm(emptyPublicRoomForm());
     onCreated?.();
@@ -89,6 +99,11 @@ export default function PublicRoomForm({ onCreated }) {
         <p className="sm:col-span-2 text-[11px] text-muted -mt-1">{priceHint}</p>
       </div>
       <DurationFields idPrefix="pub-dur" form={form} onChange={set} minDate={cairoToday()} />
+      <div className="mt-3 sm:max-w-xs">
+        <label className="text-xs text-muted font-semibold" htmlFor="pub-reward-quota">مقاعد المكافآت (اختياري)</label>
+        <input id="pub-reward-quota" type="number" min="0" value={form.reward_seat_quota} onChange={(e) => set({ reward_seat_quota: e.target.value })} className="input-field mt-1" dir="ltr" />
+        <p className="text-[11px] text-muted mt-1">عدد المقاعد اللي الطلاب المنتظمين ياخدوها بتذاكر مجانية. صفر أو فاضي = الغرفة مش مؤهلة.</p>
+      </div>
       {error && <p className="text-sm text-coral-dark font-semibold mt-3" role="alert">{error}</p>}
       <button type="button" onClick={submit} disabled={saving} className="btn-primary mt-4">{saving ? 'جارِ الإنشاء...' : 'إنشاء الغرفة'}</button>
     </div>

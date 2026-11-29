@@ -23,6 +23,7 @@ import Unlockables from './pages/Unlockables';
 import AiHub from './pages/AiHub';
 import Rooms from './pages/Rooms';
 import RoomsModeration from './pages/RoomsModeration';
+import RoomsGrowth from './pages/RoomsGrowth';
 import { countModerationBacklog } from './lib/roomsApi';
 import AuditLog from './pages/AuditLog';
 import BannedWords from './pages/BannedWords';
@@ -42,6 +43,7 @@ const navItems = [
   { to: '/ai', label: 'المساعد الذكي', icon: '✦', adminOnly: true },
   { to: '/rooms', label: 'الغرف', icon: '▦', adminOnly: true },
   { to: '/rooms-moderation', label: 'الإشراف على الغرف', icon: '⚖', adminOnly: true },
+  { to: '/rooms-growth', label: 'نمو الغرف', icon: '↗', adminOnly: true },
   { to: '/unlockables', label: 'المميزات المقفولة', icon: '🔒', adminOnly: true },
   { to: '/client-errors', label: 'أعطال التطبيق', icon: '⚠', adminOnly: true },
   { to: '/catalog-lessons', label: 'دروس المنهج', icon: '☷', adminOnly: true },
@@ -222,6 +224,7 @@ function Layout({ onLogout }) {
             <Route path="/ai-subscriptions" element={<AiRedirect tab="subscriptions" />} />
             <Route path="/rooms" element={<AdminOnly><Rooms /></AdminOnly>} />
             <Route path="/rooms-moderation" element={<AdminOnly><RoomsModeration /></AdminOnly>} />
+            <Route path="/rooms-growth" element={<AdminOnly><RoomsGrowth /></AdminOnly>} />
             <Route path="/unlockables" element={<AdminOnly><Unlockables /></AdminOnly>} />
             <Route path="/client-errors" element={<AdminOnly><ClientErrors /></AdminOnly>} />
             <Route path="/catalog-lessons" element={<AdminOnly><CatalogLessons /></AdminOnly>} />

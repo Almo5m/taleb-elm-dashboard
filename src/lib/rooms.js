@@ -202,6 +202,7 @@ export const LIMIT_FIELDS = [
   { key: 'code_attempts_window_minutes', label: 'مدة عدّ المحاولات (دقيقة)', default: 10 },
   { key: 'max_tasks_per_room', label: 'أقصى عدد مهام في الغرفة', default: 200 },
   { key: 'max_events_per_room', label: 'أقصى عدد أحداث في جدول الغرفة', default: 200 },
+  { key: 'max_free_rooms_per_student', label: 'أقصى غرف مجانية (تجربة + مكافأة) في نفس الوقت للطالب', default: 1 },
   // المحادثة والإشراف (supabase_rooms_v3_chat.sql)
   { key: 'max_message_length', label: 'أقصى طول رسالة (حرف)', default: 500, chat: true },
   { key: 'max_announcement_length', label: 'أقصى طول إعلان (حرف)', default: 1000, chat: true },
@@ -211,6 +212,11 @@ export const LIMIT_FIELDS = [
   { key: 'max_reports_per_day', label: 'أقصى بلاغات للطالب في اليوم', default: 10, chat: true },
   { key: 'chat_retention_days', label: 'أيام الاحتفاظ بالرسايل (الأقدم بيتمسح ما عدا المثبتة)', default: 90, chat: true },
   { key: 'terms_version', label: 'نسخة شروط الإشراف (زوّدها لو غيّرت الشروط)', default: 1, chat: true },
+  // التحديات والتركيز (supabase_rooms_v5_engagement.sql)
+  { key: 'max_active_challenges', label: 'أقصى تحديات شغّالة في نفس الوقت في الغرفة', default: 3, chat: true },
+  { key: 'max_challenges_per_room', label: 'أقصى إجمالي تحديات في الغرفة', default: 50, chat: true },
+  { key: 'max_challenge_log_per_call', label: 'أقصى رقم يسجّله العضو في المرة (حماية من التلاعب)', default: 50, chat: true },
+  { key: 'max_focus_sessions_per_day', label: 'أقصى جلسات تركيز للغرفة في اليوم', default: 20, chat: true },
   // الإشعارات (supabase_rooms_v4_notifications.sql)
   { key: 'reminder_minutes', label: 'تذكير قبل ميعاد الجلسة/الاختبار/التسليم بكام دقيقة', default: 30, chat: true },
   { key: 'task_reminder_hours', label: 'تذكير قبل موعد المهمة بكام ساعة (لمن لسه ماخلّصهاش)', default: 24, chat: true },
@@ -343,7 +349,7 @@ export function validateRejectReason(text) {
 export const PUBLIC_ROOM_LIMITS = { nameMin: 2, nameMax: 60, descriptionMax: 500, goalMax: 300 }; // نفس قيود جدول rooms
 
 export const emptyPublicRoomForm = () => ({
-  name: '', description: '', goal: '', audience: '', min_members: '', capacity: '', seat_price: '', total_price: '', ...emptyDuration(),
+  name: '', description: '', goal: '', audience: '', min_members: '', capacity: '', seat_price: '', total_price: '', reward_seat_quota: '', ...emptyDuration(),
 });
 
 export function validatePublicRoomForm(form, { now } = {}) {
@@ -487,6 +493,8 @@ export function normalizeOverviewRow(row) {
     minMembers: numberOrNull(row.min_members),
     price: row.price_total ?? null,
     seatPrice: null, // مش في admin_rooms_overview، بتتجاب من جدول rooms (roomsApi)
+    rewardQuota: null,
+    rewardUsed: null,
     ownerId: row.owner_id ?? null,
     ownerName: row.owner_name ?? null,
     activeMembers: numberOrNull(row.active_members),

@@ -16,6 +16,8 @@ import RoomCodesPanel from './RoomCodesPanel';
 import RoomTasksPanel from './RoomTasksPanel';
 import RoomSchedulePanel from './RoomSchedulePanel';
 import RoomChatPanel from './RoomChatPanel';
+import RoomChallengesPanel from './RoomChallengesPanel';
+import RoomActivityPanel from './RoomActivityPanel';
 
 // السيرفر بيرفض تغيير حالة الطلبات (قبل القبول أو بعد الرفض)
 const LOCKED_STATUSES = ['pending_approval', 'rejected'];
@@ -25,6 +27,8 @@ const TABS = [
   { key: 'tasks', label: 'المهام' },
   { key: 'schedule', label: 'الجدول' },
   { key: 'chat', label: 'المحادثة' },
+  { key: 'challenges', label: 'التحديات' },
+  { key: 'activity', label: 'النشاط' },
   { key: 'payments', label: 'المدفوعات' },
   { key: 'codes', label: 'الأكواد' },
 ];
@@ -119,6 +123,8 @@ export default function RoomDetail({ room, onBack, onChanged }) {
         {tab === 'tasks' && <RoomTasksPanel room={room} />}
         {tab === 'schedule' && <RoomSchedulePanel room={room} />}
         {tab === 'chat' && <RoomChatPanel room={room} />}
+        {tab === 'challenges' && <RoomChallengesPanel room={room} />}
+        {tab === 'activity' && <RoomActivityPanel room={room} onChanged={onChanged} />}
         {tab === 'payments' && <PaymentsLog roomId={room.id} />}
         {tab === 'codes' && <RoomCodesPanel room={room} />}
       </div>

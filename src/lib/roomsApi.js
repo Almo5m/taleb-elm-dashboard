@@ -7,11 +7,17 @@ import { CONTENT_RPC, activeMembers, completionPercent, normalizeTasks } from '.
 /** استدعاء دالة إدارية. بيرجّع { data, error } زي Supabase */
 export const callRoomRpc = (name, params) => supabase.rpc(name, params);
 
-/** سعر المقعد مش في admin_rooms_overview فبيتجاب من جدول rooms بالـid. العمود ده من supabase_rooms_v1b_catalog.sql. */
+/**
+ * أعمدة rooms اللي مش في admin_rooms_overview: سعر المقعد (v1b) ومقاعد المكافآت (v6). بتتجاب بالـid.
+ * لو عمود لسه مش موجود (42703) بنرجع للأقل منه بدل ما الجدول كله يفشل.
+ */
 async function loadSeatPrices() {
-  const { data, error } = await supabase.from('rooms').select('id, seat_price');
-  if (error) return { map: {}, error };
-  return { map: Object.fromEntries((data || []).map((r) => [r.id, r.seat_price])), error: null };
+  for (const columns of ['id, seat_price, reward_seat_quota, reward_seats_used', 'id, seat_price']) {
+    const { data, error } = await supabase.from('rooms').select(columns);
+    if (!error) return { map: Object.fromEntries((data || []).map((r) => [r.id, r])), error: null };
+    if (error.code !== '42703') return { map: {}, error };
+  }
+  return { map: {}, error: null };
 }
 
 /** كل الغرف من admin_rooms_overview بأسماء ثابتة + سعر المقعد */
@@ -20,9 +26,14 @@ export async function loadRoomsOverview() {
   if (error) return { rooms: [], error };
   const rooms = (data || []).map(normalizeOverviewRow).filter((r) => r.id);
   const prices = await loadSeatPrices();
-  // 42703 = العمود seat_price لسه مش موجود (v1b ماتشغّلش): السعر بيظهر "—" والباقي شغّال. أي خطأ تاني بيتعرض.
-  if (prices.error && prices.error.code !== '42703') return { rooms: [], error: prices.error };
-  return { rooms: rooms.map((r) => ({ ...r, seatPrice: prices.map[r.id] ?? null })), error: null };
+  if (prices.error) return { rooms: [], error: prices.error };
+  return {
+    rooms: rooms.map((r) => {
+      const extra = prices.map[r.id] || {};
+      return { ...r, seatPrice: extra.seat_price ?? null, rewardQuota: extra.reward_seat_quota ?? null, rewardUsed: extra.reward_seats_used ?? null };
+    }),
+    error: null,
+  };
 }
 
 /** أسماء وإيميلات من profiles لقايمة IDs (على دفعات). بنجيبها لوحدها بدل join عشان ماننتظرش علاقة معرّفة بين الجداول. */
@@ -141,12 +152,14 @@ export async function loadSanctionHistory(userId) {
 /** إشعار الشريط الجانبي إن أرقام الإشراف اتغيّرت */
 export const notifyModerationChanged = () => window.dispatchEvent(new Event('rooms-moderation-changed'));
 
-/** عدد الحالات اللي مستنية قرار: بلاغات مفتوحة + طلبات حذف معلّقة */
+/** عدد الحالات اللي مستنية قرار: بلاغات مفتوحة + طلبات حذف معلّقة + طلبات تغيير سعة معلّقة */
 export async function countModerationBacklog() {
-  const [reports, removals] = await Promise.all([
+  const [reports, removals, capacity] = await Promise.all([
     supabase.from('room_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
     supabase.from('room_message_removal_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    supabase.from('room_change_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ]);
   if (reports.error || removals.error) return null;
-  return (reports.count || 0) + (removals.count || 0);
+  // طلبات السعة من v5: لو الجدول لسه مش موجود نتجاهلها بدل ما الشارة كلها تختفي
+  return (reports.count || 0) + (removals.count || 0) + (capacity.error ? 0 : capacity.count || 0);
 }

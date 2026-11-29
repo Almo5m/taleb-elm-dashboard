@@ -1,0 +1,77 @@
+// اختبار عقد تحديثي ٤ و٥ مقابل ملفي الـSQL (supabase_rooms_v5_engagement.sql و v6_growth.sql).
+// الملفين ماوصلوش وقت بناء الواجهة (الأسماء اتاخدت من نص الـTODO)، فالاختبار بيتخطى نفسه لو الملفات مش في sql/،
+// وبيشتغل لوحده أول ما تتنسخ هناك. لو فشل، الأسماء في roomsEngagement.js / roomsGrowth.js هي اللي تتصلّح.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+  ENGAGEMENT_RPC, buildCreateChallengeParams, buildDecideCapacityParams, buildDeleteChallengeParams, buildUpdateChallengeParams,
+} from '../../src/lib/roomsEngagement.js';
+import {
+  GROWTH_RPC, GROWTH_SETTINGS, buildCreateTrialParams, buildGrantInvitesParams, buildSetAccessParams, buildTopStudentsParams,
+} from '../../src/lib/roomsGrowth.js';
+import { LIMIT_FIELDS } from '../../src/lib/rooms.js';
+
+const path = (name) => new URL(`../../sql/${name}`, import.meta.url);
+const v5 = path('supabase_rooms_v5_engagement.sql');
+const v6 = path('supabase_rooms_v6_growth.sql');
+const have = existsSync(v5) && existsSync(v6);
+const sql = have ? `${readFileSync(v5, 'utf8')}\n${readFileSync(v6, 'utf8')}` : '';
+const skip = have ? false : 'ملفات v5/v6 مش موجودة في sql/ (انسخها هناك عشان العقد يتفعّل)';
+
+function sqlParams(fn) {
+  const all = [...sql.matchAll(new RegExp(`create or replace function public\\.${fn}\\(([\\s\\S]*?)\\)\\s*(?:returns|\\n)`, 'g'))];
+  assert.ok(all.length, `الدالة ${fn} مش موجودة في الـSQL`);
+  return all[all.length - 1][1].split(',').map((p) => p.trim().split(/\s+/)[0]).filter(Boolean);
+}
+
+function sqlColumns(table) {
+  const m = sql.match(new RegExp(`create table if not exists public\\.${table} \\(([\\s\\S]*?)\\n\\);`));
+  assert.ok(m, `الجدول ${table} مش موجود في الـSQL`);
+  return m[1].split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((w) => /^[a-z_]+$/.test(w) && !['primary', 'unique', 'check'].includes(w));
+}
+
+test('v5/v6: باراميترات الدوال الإدارية مطابقة بالحرف', { skip }, () => {
+  const v = { title: 't', description: null, unit: 'u', target: 1, starts_at: null, ends_at: 'e' };
+  const calls = {
+    [ENGAGEMENT_RPC.decideCapacity]: buildDecideCapacityParams('q', { approve: true, new_price_total: null, note: null }),
+    [ENGAGEMENT_RPC.createChallenge]: buildCreateChallengeParams('r', v),
+    [ENGAGEMENT_RPC.updateChallenge]: buildUpdateChallengeParams('c', v),
+    [ENGAGEMENT_RPC.deleteChallenge]: buildDeleteChallengeParams('c'),
+    [ENGAGEMENT_RPC.challengesOverview]: { p_room_id: 'r' },
+    [GROWTH_RPC.createTrial]: buildCreateTrialParams({}),
+    [GROWTH_RPC.topConsistent]: buildTopStudentsParams({ days: 30, limit: 50 }),
+    [GROWTH_RPC.setAccess]: buildSetAccessParams('u', true),
+    [GROWTH_RPC.grantInvites]: buildGrantInvitesParams('u', 1),
+  };
+  for (const [fn, params] of Object.entries(calls)) assert.deepEqual(Object.keys(params).sort(), sqlParams(fn).sort(), fn);
+  assert.deepEqual(sqlParams(ENGAGEMENT_RPC.ratingsSummary), []); // من غير باراميترات
+});
+
+test('v5/v6: أعمدة الجداول اللي بنقراها', { skip }, () => {
+  const need = {
+    room_change_requests: ['id', 'room_id', 'requested_by', 'new_capacity', 'reason', 'status', 'decision_note', 'created_at'],
+    room_focus_sessions: ['id', 'room_id', 'starts_at'],
+    room_focus_participants: ['session_id', 'user_id', 'completed_at'],
+    room_badges: ['code', 'title', 'sort_order'],
+    room_member_badges: ['user_id', 'room_id', 'badge_code', 'awarded_at'],
+    room_trials: ['user_id', 'room_id', 'started_at'],
+    room_reward_passes: ['user_id', 'issued_at', 'expires_at', 'used_at'],
+    room_access: ['user_id', 'via', 'invited_by', 'granted_at', 'revoked_at'],
+    room_app_invites: ['code', 'owner_id', 'used_by', 'used_at', 'created_at'],
+  };
+  for (const [table, cols] of Object.entries(need)) {
+    const declared = sqlColumns(table);
+    for (const col of cols) assert.ok(declared.includes(col), `${table}.${col}`);
+  }
+});
+
+test('v5/v6: مفاتيح الإعدادات والحدود', { skip }, () => {
+  for (const key of Object.keys(GROWTH_SETTINGS)) assert.ok(sql.includes(`'${key}'`), key);
+  for (const f of GROWTH_SETTINGS.rooms_rewards.fields) assert.ok(sql.includes(`"${f.key}"`), f.key);
+  for (const key of ['max_active_challenges', 'max_challenges_per_room', 'max_challenge_log_per_call', 'max_focus_sessions_per_day', 'max_free_rooms_per_student']) {
+    assert.ok(LIMIT_FIELDS.some((f) => f.key === key), key);
+    assert.ok(sql.includes(`"${key}"`), `${key} في الـSQL`);
+  }
+  assert.ok(sql.includes('reward_seat_quota'));
+});
