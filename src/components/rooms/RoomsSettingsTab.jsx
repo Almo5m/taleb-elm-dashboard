@@ -8,6 +8,7 @@ import {
   controlChanges, controlToValue, limitChanges, limitsToForm, limitsToValue, normalizeControl, validateControl, validateLimits,
 } from '../../lib/rooms';
 import CodeAttemptsCard from './CodeAttemptsCard';
+import GrowthSettingsPanel from './growth/GrowthSettingsPanel';
 
 // إعدادات الغرف: مفتاح الإيقاف (rooms_control) والحدود الرقمية (rooms_limits) في app_settings.
 export default function RoomsSettingsTab() {
@@ -197,6 +198,11 @@ export default function RoomsSettingsTab() {
         <p className="text-[11px] text-muted mt-2">تنضيف الرسايل والإشعارات الأقدم من مدة الاحتفاظ، وتذكيرات المواعيد، بيشتغلوا بس لو فعّلت جدولة pg_cron (السطور المعلّقة في آخر ملفي v3 وv4).</p>
         <button type="button" onClick={saveLimits} disabled={busy} className="btn-primary mt-4">حفظ الحدود</button>
       </div>
+
+      <GrowthSettingsPanel
+        settingKey="rooms_presence"
+        hint="الطلاب بيشوفوا علامة ✓ بالاسم بس (من غير دقايق ولا ترتيب)، وكل طالب يقدر يخفي حضوره. الحضور بيتحسب من أيام المذاكرة الموثوقة (مزامنة إحصائيات الطالب)."
+      />
 
       <CodeAttemptsCard />
     </div>

@@ -75,3 +75,11 @@ test('v5/v6: مفاتيح الإعدادات والحدود', { skip }, () => {
   }
   assert.ok(sql.includes('reward_seat_quota'));
 });
+
+// تحديث ٧: إعداد rooms_presence (ملف supabase_rooms_v7_today.sql، بيتخطى نفسه لو مش في sql/)
+const v7 = path('supabase_rooms_v7_today.sql');
+test('v7: مفتاح rooms_presence وحقوله في الـSQL', { skip: existsSync(v7) ? false : 'ملف v7 مش موجود في sql/' }, () => {
+  const text = readFileSync(v7, 'utf8');
+  assert.ok(text.includes('rooms_presence'));
+  for (const f of GROWTH_SETTINGS.rooms_presence.fields) assert.ok(text.includes(f.key), f.key);
+});

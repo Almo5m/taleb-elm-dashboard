@@ -1,4 +1,5 @@
 // تحديث ٥ (supabase_rooms_v6_growth.sql): التجارب المجانية، مكافآت الانتظام، الدعوات، الاستخدام المجاني.
+// وإعداد الحضور اليومي rooms_presence من تحديث ٧ (supabase_rooms_v7_today.sql).
 // نقي، من غير React ولا Supabase. الأسماء من DASHBOARD_TODO (ملف v6 نفسه لسه ماوصلش، واختبار العقد بيتفعّل أول ما يتنسخ في sql/).
 // كل المسارات المجانية بسقف مشترك لكل طالب وسقف على التكلفة، فالأرقام هنا حساسة ومبتتحفظش من غير تحقق.
 
@@ -40,6 +41,14 @@ export const GROWTH_SETTINGS = {
   rooms_access: {
     title: 'الوصول لغرف المذاكرة',
     fields: [{ key: 'mode', label: 'الوضع', type: 'enum', options: ACCESS_MODES, default: 'open' }],
+  },
+  rooms_presence: {
+    title: 'الحضور اليومي («مين ذاكر النهاردة» وسلسلة الغرفة)',
+    fields: [
+      { key: 'enabled', label: 'عرض الحضور وسلسلة الغرفة شغّال', type: 'bool', default: true },
+      { key: 'min_minutes', label: 'أقل دقايق مذاكرة في اليوم عشان الطالب يتحسب «ذاكر النهاردة»', type: 'int', default: 10 },
+      { key: 'group_day_min_members', label: 'أقل عدد أعضاء لازم يذاكروا عشان اليوم يتحسب في سلسلة الغرفة', type: 'int', default: 2 },
+    ],
   },
   rooms_invites: {
     title: 'الدعوات',

@@ -302,3 +302,10 @@ git add . ; git commit -m "..." ; git push origin main
 - سجل النشاط: `room_capacity_decide`, `room_challenge_create/update/delete`, `room_trial_create`, `room_reward_quota_set`, `rooms_setting_update`, `rooms_access_grant/revoke`, `rooms_invites_grant`.
 - اتجرّب: ١٨٠ اختبار (منهم ٣ عقد v5/v6 بتتخطى لحد ما الملفين يتنسخوا) و`vite build`. **مااتجرّبش** على Supabase حقيقي ولا في متصفح.
 - **للتشغيل:** `supabase_rooms_v5_engagement.sql` ثم `supabase_rooms_v6_growth.sql` بعد v1..v4.
+
+### 2026-12-01 (غرف المذاكرة: تحديث ٧ الحضور اليومي)
+- الـTODO الجديد (نفس الملف الكبير) أضاف تحديث ٧ (`supabase_rooms_v7_today.sql`، **الملف مش واصل**). المطلوب من اللوحة **حقل إعدادات بس**: `rooms_presence` في `app_settings`. باقي التحديث (صفحة «النهاردة»، `room_today`، `my_rooms_activity`، `room_set_presence`) للتطبيق، والخطة الأسبوعية المركزية لسه مش مطلوبة.
+- اتضاف كارت «الحضور اليومي» في تاب «الإعدادات» جوه «الغرف»: سويتش `enabled` (شغّال افتراضيًا، عكس المكافآت) و`min_minutes` (١٠) و`group_day_min_members` (٢). أرقام موجبة بس، والحفظ بيحتفظ بأي حقول زيادة، والقراءة لو فشلت مبنعرضش افتراضي. **إيقافه بيطلب تأكيد** (بيخفي «مين ذاكر النهاردة» وسلسلة الغرفة من كل الغرف). بيتسجّل في سجل النشاط (`rooms_setting_update`).
+- الحضور بيعتمد على `room_study_days` (مزامنة إحصائيات الطالب) زي المكافآت، والطلاب بيشوفوا ✓ بالاسم بس. مفيش حاجة للأدمن يعملها غير الإعدادات.
+- اتجرّب: ١٨٢ اختبار (٤ عقد بتتخطى لحد ما ملفات v5/v6/v7 تتنسخ في `sql/`) و`vite build`. **مااتجرّبش** على Supabase حقيقي ولا في متصفح.
+- **لسه مطلوب منك:** نسخ `supabase_rooms_v5_engagement.sql` و`v6_growth.sql` و`v7_today.sql` في `sql/` وتشغيل الاختبارات (بند ٣٠ في المشاكل).

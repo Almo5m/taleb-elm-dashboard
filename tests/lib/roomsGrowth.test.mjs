@@ -18,7 +18,9 @@ test('الإعدادات: الافتراضيات من الـTODO', () => {
   assert.equal(settingToForm('rooms_access', { mode: 'invite_only' }).mode, 'invite_only');
   assert.equal(settingToForm('rooms_rewards', { enabled: 'yes' }).enabled, false);
   assert.equal(settingToForm('rooms_rewards', { enabled: true, days_required: 0 }).days_required, '12'); // غير صالح = الافتراضي
-  assert.deepEqual(Object.keys(GROWTH_SETTINGS), ['rooms_trial', 'rooms_rewards', 'rooms_access', 'rooms_invites']);
+  assert.deepEqual(Object.keys(GROWTH_SETTINGS), ['rooms_trial', 'rooms_rewards', 'rooms_access', 'rooms_presence', 'rooms_invites']);
+  assert.deepEqual(settingToForm('rooms_presence', null), { enabled: true, min_minutes: '10', group_day_min_members: '2' }); // الحضور شغّال افتراضيًا (عكس المكافآت)
+  assert.equal(settingToForm('rooms_presence', { enabled: false }).enabled, false);
 });
 
 test('الإعدادات: الفحص', () => {
@@ -168,4 +170,17 @@ test('الاستخدام المجاني: غرف forming/active/grace بس', () =
   assert.equal(freeUsageCount(seats, status), 4);
   assert.equal(freeUsageCount(seats, {}), 0);
   assert.equal(freeUsageCount(null, status), 0);
+});
+
+test('الحضور اليومي: الفحص والتغييرات', () => {
+  const form = settingToForm('rooms_presence', null);
+  assert.equal(validateSetting('rooms_presence', form).error, null);
+  assert.equal(validateSetting('rooms_presence', { ...form, enabled: false }).value.enabled, false);
+  for (const bad of ['', '0', '-5', '2.5', 'x']) assert.match(validateSetting('rooms_presence', { ...form, min_minutes: bad }).error, /دقايق/, bad);
+  for (const bad of ['', '0', 'x']) assert.match(validateSetting('rooms_presence', { ...form, group_day_min_members: bad }).error, /أعضاء/, bad);
+  const { value } = validateSetting('rooms_presence', { ...form, enabled: false, min_minutes: '20' });
+  const changes = settingChanges('rooms_presence', form, value);
+  assert.deepEqual(changes['عرض الحضور وسلسلة الغرفة شغّال'], { from: 'شغّال', to: 'متوقف' });
+  assert.equal(Object.keys(changes).length, 2);
+  assert.equal(settingToValue(value, { extra: 1 }).extra, 1); // بيحتفظ بحقول زيادة
 });

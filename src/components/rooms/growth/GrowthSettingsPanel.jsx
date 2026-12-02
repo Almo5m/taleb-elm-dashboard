@@ -38,6 +38,10 @@ export default function GrowthSettingsPanel({ settingKey, hint }) {
       const ok = await confirm('تفعيل مكافآت الانتظام بيفتح مقاعد مجانية للطلاب المنتظمين (محدودة بمقاعد المكافآت في كل غرفة وبحد التذاكر الشهري). متأكد؟', { confirmLabel: 'تفعيل المكافآت' });
       if (!ok) return;
     }
+    if (settingKey === 'rooms_presence' && !value.enabled && state.saved.enabled) {
+      const ok = await confirm('إيقاف الحضور اليومي بيخفي «مين ذاكر النهاردة» وسلسلة الغرفة من كل الغرف. متأكد؟', { danger: true, confirmLabel: 'إيقاف' });
+      if (!ok) return;
+    }
     setSaving(true);
     const { error } = await writeSetting(settingKey, settingToValue(value, state.raw));
     setSaving(false);
