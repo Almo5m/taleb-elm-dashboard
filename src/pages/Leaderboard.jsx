@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { PageHeader, Spinner, EmptyState, Stamp, useToast } from '../components/UI';
 import { exportToCsv } from '../lib/csv';
+import AnomaliesTab from '../components/leaderboard/AnomaliesTab';
 
 export default function Leaderboard() {
   const toast = useToast();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState('total_study_hours');
+  const [view, setView] = useState('board'); // board | anomalies
 
   useEffect(() => {
     load();
@@ -41,8 +43,20 @@ export default function Leaderboard() {
       <PageHeader
         eyebrow="أفضل الطلاب"
         title="لوحة التصنيف"
-        action={<button onClick={exportCsv} className="btn-ghost">تصدير CSV ⭳</button>}
+        action={view === 'board' ? <button onClick={exportCsv} className="btn-ghost">تصدير CSV ⭳</button> : null}
       />
+
+      <div role="tablist" aria-label="عرض لوحة التصنيف" className="flex gap-2 mb-5">
+        {[{ key: 'board', label: 'التصنيف' }, { key: 'anomalies', label: 'حالات شاذة' }].map((t) => (
+          <button key={t.key} type="button" role="tab" aria-selected={view === t.key} onClick={() => setView(t.key)}
+            className={`px-4 py-2 rounded-full text-sm font-semibold border transition ${view === t.key ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-surface-line hover:text-ink'}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'anomalies' ? <AnomaliesTab /> : (
+      <>
 
       <div className="flex gap-2 mb-6 flex-wrap">
         {sortOptions.map((o) => (
@@ -89,6 +103,8 @@ export default function Leaderboard() {
             </div>
           ))}
         </div>
+      )}
+      </>
       )}
     </div>
   );
