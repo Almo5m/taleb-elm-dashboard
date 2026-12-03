@@ -6,16 +6,30 @@ export const MAX_HOURS_PER_DAY = 16; // نفس السقف اللي بتستخد�
 export const WATCH_HOURS_PER_DAY = 10;
 const DAY_MS = 24 * 3600 * 1000;
 
-/** عمر الحساب بالأيام (على الأقل يوم، عشان الحساب الجديد مايطلعش معدل لانهائي) */
-export function accountAgeDays(createdAt, now = Date.now()) {
-  const t = new Date(createdAt).getTime();
-  if (!createdAt || Number.isNaN(t)) return null;
-  return Math.max(1, (now - t) / DAY_MS);
+const HOUR_MS = 3600 * 1000;
+
+/** نهاية فترة القياس: آخر مزامنة (لو معروفة وقبل دلوقتي) وإلا دلوقتي. الساعات مابتزيدش بعد آخر مزامنة. */
+function windowEnd(endAt, now) {
+  const e = endAt ? new Date(endAt).getTime() : NaN;
+  return Number.isNaN(e) ? now : Math.min(e, now);
 }
 
-/** متوسط ساعات المذاكرة في اليوم منذ إنشاء الحساب */
-export function hoursPerDay(totalHours, createdAt, now = Date.now()) {
-  const age = accountAgeDays(createdAt, now);
+/** الساعات الفعلية اللي عدّت من إنشاء الحساب لحد نهاية الفترة. null لو التاريخ مش معروف. */
+export function elapsedHours(createdAt, now = Date.now(), endAt = null) {
+  const t = new Date(createdAt).getTime();
+  if (!createdAt || Number.isNaN(t)) return null;
+  return Math.max(0, (windowEnd(endAt, now) - t) / HOUR_MS);
+}
+
+/** عمر الحساب بالأيام (على الأقل يوم، عشان الحساب الجديد مايطلعش معدل لانهائي) */
+export function accountAgeDays(createdAt, now = Date.now(), endAt = null) {
+  const hours = elapsedHours(createdAt, now, endAt);
+  return hours === null ? null : Math.max(1, hours / 24);
+}
+
+/** متوسط ساعات المذاكرة في اليوم منذ إنشاء الحساب لحد آخر مزامنة (endAt) أو دلوقتي */
+export function hoursPerDay(totalHours, createdAt, now = Date.now(), endAt = null) {
+  const age = accountAgeDays(createdAt, now, endAt);
   const hours = Number(totalHours);
   if (age === null || !Number.isFinite(hours) || hours < 0) return null;
   return hours / age;
@@ -40,12 +54,16 @@ export function buildRateRows(stats, createdMap, now = Date.now()) {
   const out = [];
   for (const s of stats || []) {
     const createdAt = createdMap[s.user_id];
-    const rate = hoursPerDay(s.total_study_hours, createdAt, now);
+    const rate = hoursPerDay(s.total_study_hours, createdAt, now, s.updated_at);
     const level = classifyRate(rate);
-    const age = accountAgeDays(createdAt, now);
+    const age = accountAgeDays(createdAt, now, s.updated_at);
     const streak = Number(s.current_streak || 0);
     const streakTooLong = age !== null && streak > Math.ceil(age) + 1; // +١ هامش اليوم الحالي
-    if (level === 'impossible' || level === 'high' || streakTooLong) {
+    // الإجمالي أكبر من كل ساعات الدنيا اللي عدّت من التسجيل لحد آخر مزامنة (حتى لو ذاكر ٢٤ ساعة من غير نوم).
+    // مستحيل لو الجلسات اتسجّلت لايف بعد التسجيل: يبقى ضيف رفع تاريخه، أو تسجيل يدوي، أو تلاعب.
+    const elapsed = elapsedHours(createdAt, now, s.updated_at);
+    const physical = elapsed !== null && Number(s.total_study_hours || 0) > elapsed + 1; // +١ ساعة هامش فرق الساعات
+    if (level === 'impossible' || level === 'high' || streakTooLong || physical) {
       out.push({
         userId: s.user_id,
         name: s.display_name,
@@ -57,6 +75,8 @@ export function buildRateRows(stats, createdMap, now = Date.now()) {
         level,
         minAge: minPossibleAgeDays(s.total_study_hours),
         streakTooLong,
+        physical,
+        elapsedHours: elapsed,
       });
     }
   }
@@ -109,4 +129,46 @@ export function groupFlags(flags) {
     byUser.set(f.user_id, g);
   }
   return [...byUser.values()].sort((a, b) => Number(b.hard) - Number(a.hard) || b.total - a.total || String(b.last).localeCompare(String(a.last)));
+}
+
+// ---------- السجل اليومي (user_stats_history، من supabase_leaderboard_moderation.sql) ----------
+
+export const HISTORY_GAIN_MARGIN_HOURS = 1; // هامش فرق الساعات بين الجهاز والسيرفر
+
+/**
+ * قفزات يومية من السجل. لكل (طالب، يوم) فيه hours_before: المكسب = الإجمالي آخر اليوم - القيمة قبل أول كتابة.
+ * الوقت المسموح = من المزامنة اللي قبلها (prev_synced_at) لحد آخر كتابة في اليوم.
+ *  - faster_than_time: المكسب أكبر من الوقت اللي عدّى فعليًا (مستحيل لو لايف: تسجيل يدوي أو جهاز تاني أو تلاعب).
+ *  - over_cap: المكسب أكتر من ١٦ ساعة × أيام الفترة (بحد أدنى يوم).
+ * hours_before فاضي = أول إدخال للصف (ضيف رفع تاريخه): مش قفزة بنحكم عليها هنا.
+ */
+export function analyzeHistory(rows) {
+  const out = [];
+  for (const r of rows || []) {
+    if (r.hours_before === null || r.hours_before === undefined) continue;
+    const gain = Number(r.total_study_hours) - Number(r.hours_before);
+    if (!Number.isFinite(gain) || gain <= 0) continue;
+    const prev = r.prev_synced_at ? new Date(r.prev_synced_at).getTime() : NaN;
+    const last = r.updated_at ? new Date(r.updated_at).getTime() : NaN;
+    const elapsed = Number.isNaN(prev) || Number.isNaN(last) ? null : Math.max(0, (last - prev) / HOUR_MS);
+    const fasterThanTime = elapsed !== null && gain > elapsed + HISTORY_GAIN_MARGIN_HOURS;
+    const allowedByCap = MAX_HOURS_PER_DAY * Math.max(1, elapsed === null ? 1 : elapsed / 24);
+    const overCap = gain > allowedByCap;
+    if (fasterThanTime || overCap) out.push({ userId: r.user_id, day: r.day, gain, elapsed, fasterThanTime, overCap, total: Number(r.total_study_hours) });
+  }
+  return out;
+}
+
+/** تجميع قفزات السجل حسب الطالب: الأكتر أيام ثم الأكبر مكسبًا */
+export function groupHistoryJumps(jumps) {
+  const byUser = new Map();
+  for (const j of jumps || []) {
+    const g = byUser.get(j.userId) || { userId: j.userId, days: 0, maxGain: 0, lastDay: null, fasterThanTime: false };
+    g.days += 1;
+    g.maxGain = Math.max(g.maxGain, j.gain);
+    if (!g.lastDay || String(j.day) > String(g.lastDay)) g.lastDay = j.day;
+    if (j.fasterThanTime) g.fasterThanTime = true;
+    byUser.set(j.userId, g);
+  }
+  return [...byUser.values()].sort((a, b) => b.days - a.days || b.maxGain - a.maxGain);
 }
