@@ -2,17 +2,21 @@
 import { supabase } from '../supabaseClient';
 import { inChunks } from './fetchAll';
 import { ROOMS_RPC, normalizeOverviewRow, normalizePayment } from './rooms';
-import { CONTENT_RPC, activeMembers, completionPercent, normalizeTasks } from './roomsContent';
+import { CONTENT_RPC, activeMembers, normalizeTasks, parseRoomOverview } from './roomsContent';
 
 /** استدعاء دالة إدارية. بيرجّع { data, error } زي Supabase */
 export const callRoomRpc = (name, params) => supabase.rpc(name, params);
 
 /**
- * أعمدة rooms اللي مش في admin_rooms_overview: سعر المقعد (v1b) ومقاعد المكافآت (v6). بتتجاب بالـid.
+ * أعمدة rooms اللي مش في admin_rooms_overview: سعر المقعد (v1b) ومقاعد المكافآت (v6) وأقصى جلسة وعدد المهام اليومية (v8/v9). بتتجاب بالـid.
  * لو عمود لسه مش موجود (42703) بنرجع للأقل منه بدل ما الجدول كله يفشل.
  */
 async function loadSeatPrices() {
-  for (const columns of ['id, seat_price, reward_seat_quota, reward_seats_used', 'id, seat_price']) {
+  for (const columns of [
+    'id, seat_price, reward_seat_quota, reward_seats_used, session_max_minutes, daily_tasks_count',
+    'id, seat_price, reward_seat_quota, reward_seats_used',
+    'id, seat_price',
+  ]) {
     const { data, error } = await supabase.from('rooms').select(columns);
     if (!error) return { map: Object.fromEntries((data || []).map((r) => [r.id, r])), error: null };
     if (error.code !== '42703') return { map: {}, error };
@@ -30,7 +34,7 @@ export async function loadRoomsOverview() {
   return {
     rooms: rooms.map((r) => {
       const extra = prices.map[r.id] || {};
-      return { ...r, seatPrice: extra.seat_price ?? null, rewardQuota: extra.reward_seat_quota ?? null, rewardUsed: extra.reward_seats_used ?? null };
+      return { ...r, seatPrice: extra.seat_price ?? null, rewardQuota: extra.reward_seat_quota ?? null, rewardUsed: extra.reward_seats_used ?? null, sessionMaxMinutes: extra.session_max_minutes ?? null, dailyTasksCount: extra.daily_tasks_count ?? null };
     }),
     error: null,
   };
@@ -80,7 +84,7 @@ const COMPLETION_BATCH = 6;
 
 /**
  * نسبة إنجاز كل غرفة (get_room_overview بياخد غرفة واحدة)، على دفعات صغيرة عشان مانضغطش السيرفر.
- * onBatch بيتنادى بعد كل دفعة بـ { roomId: percent|null } فالجدول بيتملي تدريجيًا. أي فشل لغرفة = null.
+ * onBatch بيتنادى بعد كل دفعة بـ { roomId: { completion, activeChallenge, focusLive } } فالجدول بيتملي تدريجيًا. أي فشل لغرفة = قيم فاضية.
  */
 export async function loadCompletions(roomIds, onBatch, isCancelled = () => false) {
   for (let i = 0; i < roomIds.length; i += COMPLETION_BATCH) {
@@ -89,7 +93,7 @@ export async function loadCompletions(roomIds, onBatch, isCancelled = () => fals
     const results = await Promise.all(
       part.map(async (id) => {
         const { data, error } = await supabase.rpc(CONTENT_RPC.roomOverview, { p_room_id: id });
-        return [id, error ? null : completionPercent(data)];
+        return [id, parseRoomOverview(error ? null : data)];
       })
     );
     if (isCancelled()) return;

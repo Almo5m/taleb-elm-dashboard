@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { PageHeader, Spinner, EmptyState, useToast, useConfirm } from '../components/UI';
-
-const METRICS = [
-  { value: 'study_hours', label: 'ساعات المذاكرة' },
-  { value: 'tasks', label: 'المهام المنجزة' },
-  { value: 'sessions', label: 'جلسات المذاكرة' },
-  { value: 'streak', label: 'أيام متتالية' },
-  { value: 'subjects_completed', label: 'مواد مكتملة' },
-];
+import { ACHIEVEMENT_METRICS as METRICS } from '../lib/achievementMetrics';
 
 export default function Achievements() {
   const [items, setItems] = useState([]);

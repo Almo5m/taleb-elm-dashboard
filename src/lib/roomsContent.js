@@ -201,6 +201,20 @@ export function completionPercent(data) {
 
 export const completionLabel = (percent) => (percent === null ? '—' : `${percent}%`);
 
+/**
+ * رد get_room_overview كله في استدعاء واحد: نسبة الإنجاز (v2) + التحدي الشغّال و«تركيز لايف» (v5).
+ * active_challenge: { id, title, unit, target, ends_at, total } أو null. focus_live: boolean.
+ */
+export function parseRoomOverview(data) {
+  const d = data && typeof data === 'object' ? data : {};
+  const ch = d.active_challenge && typeof d.active_challenge === 'object' ? d.active_challenge : null;
+  return {
+    completion: completionPercent(d),
+    activeChallenge: ch ? { title: ch.title ?? '', unit: ch.unit ?? '', target: Number(ch.target) || 0, total: Number(ch.total) || 0 } : null,
+    focusLive: d.focus_live === true,
+  };
+}
+
 export const CONTENT_RPC = {
   tasksOverview: 'room_tasks_overview',
   createTask: 'room_create_task',

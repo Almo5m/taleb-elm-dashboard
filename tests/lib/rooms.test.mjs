@@ -64,7 +64,8 @@ test('مفتاح الإيقاف: الافتراضي والتطبيع', () => {
   assert.deepEqual(n.chat, { enabled: true, message: '' });
   assert.deepEqual(n.new_joins, { enabled: true, message: '' });
   assert.deepEqual(normalizeControl(null), d);
-  assert.equal(CONTROL_LEVELS.length, 4);
+  assert.deepEqual(CONTROL_LEVELS.map((l) => l.key), ['all', 'chat', 'new_joins', 'new_rooms', 'study', 'tasks', 'catchup', 'awards']);
+  for (const key of ['study', 'tasks', 'catchup', 'awards']) assert.deepEqual(d[key], { enabled: true, message: '' }, key); // الجديدة شغّالة افتراضيًا
 });
 
 test('مفتاح الإيقاف: الفحص والحفظ بيحتفظ بالحقول الزيادة والتغييرات للسجل', () => {
@@ -266,7 +267,7 @@ test('كل الغرف: تطبيع صف admin_rooms_overview (الأعمدة با
     owner_id: 'u1', owner_name: 'منى', active_members: 4, seats_paid: 3, seats_total: 10, ends_at: '2026-12-01T00:00:00Z', created_at: 't',
   });
   assert.deepEqual(row, {
-    id: 'r1', name: 'أ', kind: 'public', status: 'active', audience: 'girls', capacity: 10, minMembers: 3, price: '500.00', seatPrice: null, rewardQuota: null, rewardUsed: null, ownerId: 'u1',
+    id: 'r1', name: 'أ', kind: 'public', status: 'active', audience: 'girls', capacity: 10, minMembers: 3, price: '500.00', seatPrice: null, rewardQuota: null, rewardUsed: null, sessionMaxMinutes: null, dailyTasksCount: null, ownerId: 'u1',
     ownerName: 'منى', activeMembers: 4, paidSeats: 3, totalSeats: 10, availableSeats: 7, endsAt: '2026-12-01T00:00:00Z', createdAt: 't',
   });
   assert.equal(normalizeOverviewRow({ id: 'x', seats_paid: '2', seats_total: '5' }).availableSeats, 3); // bigint ممكن يجي نص

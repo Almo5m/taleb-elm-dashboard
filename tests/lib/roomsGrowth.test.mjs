@@ -18,7 +18,7 @@ test('الإعدادات: الافتراضيات من الـTODO', () => {
   assert.equal(settingToForm('rooms_access', { mode: 'invite_only' }).mode, 'invite_only');
   assert.equal(settingToForm('rooms_rewards', { enabled: 'yes' }).enabled, false);
   assert.equal(settingToForm('rooms_rewards', { enabled: true, days_required: 0 }).days_required, '12'); // غير صالح = الافتراضي
-  assert.deepEqual(Object.keys(GROWTH_SETTINGS), ['rooms_trial', 'rooms_rewards', 'rooms_access', 'rooms_presence', 'rooms_invites']);
+  assert.deepEqual(Object.keys(GROWTH_SETTINGS), ['rooms_trial', 'rooms_rewards', 'rooms_access', 'rooms_presence', 'rooms_study', 'rooms_awards', 'rooms_invites']);
   assert.deepEqual(settingToForm('rooms_presence', null), { enabled: true, min_minutes: '10', group_day_min_members: '2' }); // الحضور شغّال افتراضيًا (عكس المكافآت)
   assert.equal(settingToForm('rooms_presence', { enabled: false }).enabled, false);
 });

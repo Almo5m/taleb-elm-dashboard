@@ -32,7 +32,10 @@ export default defineConfig({
         // Supabase (api.*.supabase.co) بيفضل يروح الشبكة مباشرة زي ما هو، عشان
         // الأدمن ميشوفش بيانات قديمة (مخزّنة كاش) بالغلط في لوحة إدارية حساسة
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        // صفحة معاينة ملخصاتنا ليها هيدر CSP خاص من vercel.json: لازم تيجي من الشبكة مش من الكاش ولا من الـfallback
+        globIgnores: ['material-preview.*'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/material-preview\./],
       },
     }),
   ],

@@ -50,6 +50,28 @@ export const GROWTH_SETTINGS = {
       { key: 'group_day_min_members', label: 'أقل عدد أعضاء لازم يذاكروا عشان اليوم يتحسب في سلسلة الغرفة', type: 'int', default: 2 },
     ],
   },
+  rooms_study: {
+    title: 'جلسات المذاكرة',
+    fields: [
+      { key: 'beat_max_gap_seconds', label: 'أقصى فجوة بين نبضتين تتحسب مذاكرة (ثانية)', type: 'int', default: 150 },
+      { key: 'recent_seconds', label: 'العضو يتعد «شغّال دلوقتي» لو آخر نبضة من (ثانية)', type: 'int', default: 150 },
+      { key: 'idle_close_minutes', label: 'قفل الجلسة بعد خمول (دقيقة)', type: 'int', default: 30 },
+      { key: 'max_sessions_per_day', label: 'أقصى جلسات للغرفة في اليوم', type: 'int', default: 6 },
+      { key: 'board_limit', label: 'عدد الأعضاء في لوحة الجلسة', type: 'int', default: 50 },
+    ],
+  },
+  rooms_awards: {
+    title: 'مكافآت الغرف الأسبوعية',
+    fields: [
+      { key: 'min_members', label: 'أقل عدد أعضاء في الغرفة عشان تتوزع مكافآت', type: 'int', default: 3 },
+      { key: 'weeks_back', label: 'عدد الأسابيع اللي بيرجع لها التوزيع', type: 'int', default: 4 },
+      { key: 'min_study_minutes', label: 'أقل دقايق مذاكرة في الأسبوع', type: 'int', default: 60 },
+      { key: 'consistent_day_minutes', label: 'أقل دقايق في اليوم عشان يتحسب يوم منتظم', type: 'int', default: 30 },
+      { key: 'min_consistent_days', label: 'أقل أيام منتظمة في الأسبوع', type: 'int', default: 3 },
+      { key: 'min_tasks_done', label: 'أقل مهام منجزة في الأسبوع', type: 'int', default: 5 },
+      { key: 'streak_day_minutes', label: 'أقل دقايق في اليوم عشان تكمل سلسلة الأيام', type: 'int', default: 10 },
+    ],
+  },
   rooms_invites: {
     title: 'الدعوات',
     fields: [

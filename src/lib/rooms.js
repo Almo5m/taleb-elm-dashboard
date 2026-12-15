@@ -129,6 +129,11 @@ export const CONTROL_LEVELS = [
   { key: 'chat', label: 'المحادثة', hint: 'للمرحلة الجاية. موجود دلوقتي في الإعدادات بس.' },
   { key: 'new_joins', label: 'الانضمام والأكواد الجديدة', hint: 'بيمنع الانضمام بكود جديد.' },
   { key: 'new_rooms', label: 'طلبات الغرف الخاصة الجديدة', hint: 'بيمنع الطلاب يطلبوا غرف خاصة.' },
+  // supabase_rooms_v8..v11: كل ميزة ليها إيقاف مستقل من غير ما تقفل باقي الغرف
+  { key: 'study', label: 'جلسات المذاكرة', hint: 'بيمنع بدء جلسات المذاكرة الجماعية.' },
+  { key: 'tasks', label: 'المهام اليومية', hint: 'بيوقف المهام اليومية للطلاب.' },
+  { key: 'catchup', label: 'تصنيف التراكمات', hint: 'بيوقف تصنيف التراكمات.' },
+  { key: 'awards', label: 'المكافآت', hint: 'بيوقف توزيع وعرض المكافآت.' },
 ];
 
 export const CONTROL_MESSAGE_MAX = 200;
@@ -136,12 +141,8 @@ export const CONTROL_KEY = 'rooms_control';
 export const LIMITS_KEY = 'rooms_limits';
 
 /** الافتراضي لو الإعداد مش موجود: الغرف كلها متوقفة وباقي المستويات شغّالة (زي ما الـSQL بيسيبها) */
-export const defaultControl = () => ({
-  all: { enabled: false, message: '' },
-  chat: { enabled: true, message: '' },
-  new_joins: { enabled: true, message: '' },
-  new_rooms: { enabled: true, message: '' },
-});
+// مبنية من CONTROL_LEVELS عشان أي مستوى جديد مايفضلش ناقص منها: الغرف كلها متوقفة وباقي المستويات شغّالة
+export const defaultControl = () => Object.fromEntries(CONTROL_LEVELS.map(({ key }) => [key, { enabled: key !== 'all', message: '' }]));
 
 export function normalizeControl(raw) {
   const base = defaultControl();
@@ -495,6 +496,8 @@ export function normalizeOverviewRow(row) {
     seatPrice: null, // مش في admin_rooms_overview، بتتجاب من جدول rooms (roomsApi)
     rewardQuota: null,
     rewardUsed: null,
+    sessionMaxMinutes: null,
+    dailyTasksCount: null,
     ownerId: row.owner_id ?? null,
     ownerName: row.owner_name ?? null,
     activeMembers: numberOrNull(row.active_members),

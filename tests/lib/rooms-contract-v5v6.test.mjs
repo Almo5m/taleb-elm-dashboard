@@ -83,3 +83,41 @@ test('v7: مفتاح rooms_presence وحقوله في الـSQL', { skip: exists
   assert.ok(text.includes('rooms_presence'));
   for (const f of GROWTH_SETTINGS.rooms_presence.fields) assert.ok(text.includes(f.key), f.key);
 });
+
+// تحديثات ٨ لـ ١١: جلسات المذاكرة والمكافآت (ملفات supabase_rooms_v8..v11، بتتخطى لو مش في sql/)
+import { STUDY_RPC, buildEndSessionParams, buildResolveProfileReportParams, buildRoomSessionsParams, buildSessionMembersParams, buildSetDailyCountParams, buildSetStudyMaxParams } from '../../src/lib/roomsStudy.js';
+import { CONTROL_LEVELS } from '../../src/lib/rooms.js';
+
+const studyFiles = ['supabase_rooms_v8_study_session.sql', 'supabase_rooms_v9_daily_tasks.sql', 'supabase_rooms_v10_catchup_rank.sql', 'supabase_rooms_v11_awards.sql'].map(path);
+const haveStudy = studyFiles.every((f) => existsSync(f));
+const studySql = haveStudy ? studyFiles.map((f) => readFileSync(f, 'utf8')).join('\n') : '';
+const skipStudy = haveStudy ? false : 'ملفات v8..v11 مش كلها في sql/ (انسخها هناك عشان العقد يتفعّل)';
+
+function studyParams(fn) {
+  const all = [...studySql.matchAll(new RegExp(`create or replace function public\\.${fn}\\(([\\s\\S]*?)\\)\\s*(?:returns|\\n)`, 'g'))];
+  assert.ok(all.length, `الدالة ${fn} مش موجودة`);
+  return all[all.length - 1][1].split(',').map((p) => p.trim().split(/\s+/)[0]).filter(Boolean);
+}
+
+test('v8..v11: باراميترات الدوال مطابقة بالحرف', { skip: skipStudy }, () => {
+  const calls = {
+    [STUDY_RPC.setStudyMax]: buildSetStudyMaxParams('r', 60),
+    [STUDY_RPC.setDailyCount]: buildSetDailyCountParams('r', 5),
+    [STUDY_RPC.resolveProfileReport]: buildResolveProfileReportParams('p', true),
+    [STUDY_RPC.roomSessions]: buildRoomSessionsParams('r'),
+    [STUDY_RPC.sessionMembers]: buildSessionMembersParams('s'),
+    [STUDY_RPC.endSession]: buildEndSessionParams('s'),
+  };
+  for (const [fn, params] of Object.entries(calls)) assert.deepEqual(Object.keys(params).sort(), studyParams(fn).sort(), fn);
+  for (const fn of [STUDY_RPC.profileReports, STUDY_RPC.purge, STUDY_RPC.generateAwards]) assert.deepEqual(studyParams(fn), [], fn); // من غير باراميترات
+});
+
+test('v8..v11: مستويات الإيقاف والإعدادات والأعمدة', { skip: skipStudy }, () => {
+  for (const key of ['study', 'tasks', 'catchup', 'awards']) assert.ok(CONTROL_LEVELS.some((l) => l.key === key) && studySql.includes(`'${key}'`), key);
+  for (const key of Object.keys(GROWTH_SETTINGS).filter((k) => ['rooms_study', 'rooms_awards'].includes(k))) {
+    assert.ok(studySql.includes(`'${key}'`), key);
+    for (const f of GROWTH_SETTINGS[key].fields) assert.ok(studySql.includes(`"${f.key}"`), `${key}.${f.key}`);
+  }
+  for (const col of ['session_max_minutes', 'daily_tasks_count']) assert.ok(studySql.includes(col), col);
+  for (const metric of ['room_study_hours', 'room_streak', 'room_tasks_done', 'room_awards']) assert.ok(studySql.includes(metric), metric);
+});

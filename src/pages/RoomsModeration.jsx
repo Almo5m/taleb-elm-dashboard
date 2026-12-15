@@ -7,6 +7,7 @@ import SanctionsTab from '../components/rooms/moderation/SanctionsTab';
 import WordsTab from '../components/rooms/moderation/WordsTab';
 import CapacityTab from '../components/rooms/moderation/CapacityTab';
 import RatingsTab from '../components/rooms/moderation/RatingsTab';
+import ProfileReportsTab from '../components/rooms/moderation/ProfileReportsTab';
 
 // الإشراف على الغرف: بلاغات، طلبات حذف رسايل، طلبات مراجعة أعضاء، عقوبات وسجل قرارات، وكلمات الغرف.
 // التبويب في الرابط (?tab=) عشان يتفتح مباشرة.
@@ -17,6 +18,7 @@ export const MODERATION_TABS = [
   { key: 'sanctions', label: 'العقوبات وسجل القرارات' },
   { key: 'capacity', label: 'طلبات تغيير السعة' },
   { key: 'ratings', label: 'تقييمات الغرف' },
+  { key: 'profiles', label: 'بلاغات الأسماء والصور' },
   { key: 'words', label: 'كلمات الغرف' },
 ];
 
@@ -47,6 +49,7 @@ export default function RoomsModeration() {
         {tab === 'sanctions' && <SanctionsTab />}
         {tab === 'capacity' && <CapacityTab />}
         {tab === 'ratings' && <RatingsTab />}
+        {tab === 'profiles' && <ProfileReportsTab />}
         {tab === 'words' && <WordsTab />}
       </div>
     </div>

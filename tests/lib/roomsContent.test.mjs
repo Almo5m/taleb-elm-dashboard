@@ -4,7 +4,7 @@ import { cairoLocalToIso, dateToCairoLocal, isoToCairoLocal } from '../../src/li
 import {
   CONTENT_RPC, activeMembers, buildCreateEventParams, buildCreateTaskParams, buildDeleteEventParams, buildDeleteTaskParams,
   buildUpdateEventParams, buildUpdateTaskParams, canManageContent, completionLabel, completionPercent, emptyEventForm, emptyTaskForm,
-  eventKindLabel, eventToForm, normalizeTasks, priorityLabel, taskProgress, taskStatusLabel, taskToForm, validateEventForm, validateTaskForm,
+  eventKindLabel, eventToForm, normalizeTasks, parseRoomOverview, priorityLabel, taskProgress, taskStatusLabel, taskToForm, validateEventForm, validateTaskForm,
 } from '../../src/lib/roomsContent.js';
 import { LIMIT_FIELDS, limitsToForm, validateLimits } from '../../src/lib/rooms.js';
 
@@ -153,4 +153,17 @@ test('حدود المهام والأحداث في الإعدادات', () => {
   assert.equal(limitsToForm({ max_tasks_per_room: 50 }).max_tasks_per_room, '50');
   assert.equal(validateLimits({ ...form, max_tasks_per_room: '0' }).error.includes('مهام'), true);
   assert.equal(validateLimits({ ...form, max_events_per_room: '300' }).value.max_events_per_room, 300);
+});
+
+test('get_room_overview كله: الإنجاز والتحدي الشغّال وتركيز لايف', () => {
+  const full = parseRoomOverview({
+    completion_percent: 40, tasks_total: 5, active_members: 4, focus_live: true,
+    active_challenge: { id: 'c1', title: 'تحدي المحاضرات', unit: 'محاضرة', target: '100', ends_at: 't', total: '35' },
+  });
+  assert.deepEqual(full, { completion: 40, activeChallenge: { title: 'تحدي المحاضرات', unit: 'محاضرة', target: 100, total: 35 }, focusLive: true });
+  // رد v2 القديم من غير الحقلين الجداد: مفيش تحدي ومفيش تركيز
+  assert.deepEqual(parseRoomOverview({ completion_percent: null }), { completion: null, activeChallenge: null, focusLive: false });
+  assert.equal(parseRoomOverview({ active_challenge: null }).activeChallenge, null);
+  assert.equal(parseRoomOverview({ focus_live: 'true' }).focusLive, false); // boolean فعلي بس
+  for (const bad of [null, undefined, 'x', 5, []]) assert.deepEqual(parseRoomOverview(bad), { completion: null, activeChallenge: null, focusLive: false }, String(bad));
 });

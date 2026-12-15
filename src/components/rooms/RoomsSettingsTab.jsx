@@ -9,6 +9,7 @@ import {
 } from '../../lib/rooms';
 import CodeAttemptsCard from './CodeAttemptsCard';
 import GrowthSettingsPanel from './growth/GrowthSettingsPanel';
+import StudyMaintenanceCard from './StudyMaintenanceCard';
 
 // إعدادات الغرف: مفتاح الإيقاف (rooms_control) والحدود الرقمية (rooms_limits) في app_settings.
 export default function RoomsSettingsTab() {
@@ -203,6 +204,10 @@ export default function RoomsSettingsTab() {
         settingKey="rooms_presence"
         hint="الطلاب بيشوفوا علامة ✓ بالاسم بس (من غير دقايق ولا ترتيب)، وكل طالب يقدر يخفي حضوره. الحضور بيتحسب من أيام المذاكرة الموثوقة (مزامنة إحصائيات الطالب)."
       />
+
+      <GrowthSettingsPanel settingKey="rooms_study" hint="نبضات الجلسة بتتحسب مذاكرة لو الفجوة بينها أقل من الحد ده. اقفل الجلسات لوحدها من «جلسات المذاكرة» في المفتاح الجزئي فوق." />
+      <GrowthSettingsPanel settingKey="rooms_awards" hint="التوزيع بيحصل تلقائي كل أسبوع. الأرقام دي بتحدد مين يستحق مكافأة." />
+      <StudyMaintenanceCard />
 
       <CodeAttemptsCard />
     </div>

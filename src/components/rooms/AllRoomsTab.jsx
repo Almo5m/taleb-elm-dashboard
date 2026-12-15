@@ -34,7 +34,7 @@ export default function AllRoomsTab() {
     return () => { cancelled = true; };
   }, [state.rooms]);
 
-  const withCompletion = (r) => ({ ...r, completion: r.id in completions ? completions[r.id] : null });
+  const withCompletion = (r) => ({ ...r, completion: r.id in completions ? completions[r.id].completion : null });
 
   const openId = params.get('room');
   const open = (id) => { const next = new URLSearchParams(params); if (id) next.set('room', id); else next.delete('room'); setParams(next, { replace: true }); };
@@ -63,10 +63,10 @@ export default function AllRoomsTab() {
         <EmptyState icon="◇" title={state.rooms.length ? 'مفيش غرف بالفلتر ده' : 'مفيش غرف لسه'} hint={state.rooms.length ? undefined : 'أنشئ غرفة عامة أو اقبل طلب غرفة خاصة.'} />
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full text-sm min-w-[1040px]">
+          <table className="w-full text-sm min-w-[1180px]">
             <thead>
               <tr className="text-right text-xs text-muted border-b border-surface-line">
-                {['الاسم', 'النوع', 'الحالة', 'الفئة', 'السعة', 'نشطين', 'مقاعد مدفوعة', 'سعر المقعد', 'الإجمالي', 'الإنجاز', 'صاحب الغرفة', 'النهاية'].map((h) => <th key={h} className="py-2.5 px-3 font-semibold">{h}</th>)}
+                {['الاسم', 'النوع', 'الحالة', 'الفئة', 'السعة', 'نشطين', 'مقاعد مدفوعة', 'سعر المقعد', 'الإجمالي', 'الإنجاز', 'تحدي شغّال', 'تركيز لايف', 'صاحب الغرفة', 'النهاية'].map((h) => <th key={h} className="py-2.5 px-3 font-semibold">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-line">
@@ -83,7 +83,9 @@ export default function AllRoomsTab() {
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.paidSeats ?? '—'} من {r.totalSeats ?? '—'}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.seatPrice === null ? '—' : formatEgp(r.seatPrice)}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">{r.price === null ? '—' : formatEgp(r.price)}</td>
-                  <td className="py-2.5 px-3 whitespace-nowrap">{MANAGEABLE_STATUSES.includes(r.status) && !(r.id in completions) ? '…' : completionLabel(completions[r.id] ?? null)}</td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">{MANAGEABLE_STATUSES.includes(r.status) && !(r.id in completions) ? '…' : completionLabel(completions[r.id]?.completion ?? null)}</td>
+                  <td className="py-2.5 px-3 max-w-[200px]">{completions[r.id]?.activeChallenge ? <span className="text-xs"><bdi>{completions[r.id].activeChallenge.title}</bdi> ({completions[r.id].activeChallenge.total}/{completions[r.id].activeChallenge.target})</span> : '—'}</td>
+                  <td className="py-2.5 px-3 text-center">{completions[r.id]?.focusLive ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-forest-dark"><span className="w-2 h-2 rounded-full bg-emerald-600" aria-hidden="true" />لايف</span> : '—'}</td>
                   <td className="py-2.5 px-3"><bdi>{r.ownerName || '—'}</bdi></td>
                   <td className="py-2.5 px-3 text-xs whitespace-nowrap">{formatCairoDateTime(r.endsAt)}</td>
                 </tr>

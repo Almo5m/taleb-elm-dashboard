@@ -19,6 +19,7 @@ import Notifications from './pages/Notifications';
 import Emails from './pages/Emails';
 import ClientErrors from './pages/ClientErrors';
 import CatalogLessons from './pages/CatalogLessons';
+import Materials from './pages/Materials';
 import Unlockables from './pages/Unlockables';
 import AiHub from './pages/AiHub';
 import Rooms from './pages/Rooms';
@@ -47,6 +48,7 @@ const navItems = [
   { to: '/unlockables', label: 'المميزات المقفولة', icon: '🔒', adminOnly: true },
   { to: '/client-errors', label: 'أعطال التطبيق', icon: '⚠', adminOnly: true },
   { to: '/catalog-lessons', label: 'دروس المنهج', icon: '☷', adminOnly: true },
+  { to: '/materials', label: 'ملخصاتنا', icon: '❏', adminOnly: true },
   { to: '/announcement', label: 'رسالة عامة', icon: '✉', adminOnly: true },
   { to: '/study-plans', label: 'خطط مذاكرة', icon: '▤', adminOnly: true },
   { to: '/achievements', label: 'الإنجازات', icon: '★', adminOnly: true },
@@ -228,6 +230,7 @@ function Layout({ onLogout }) {
             <Route path="/unlockables" element={<AdminOnly><Unlockables /></AdminOnly>} />
             <Route path="/client-errors" element={<AdminOnly><ClientErrors /></AdminOnly>} />
             <Route path="/catalog-lessons" element={<AdminOnly><CatalogLessons /></AdminOnly>} />
+            <Route path="/materials" element={<AdminOnly><Materials /></AdminOnly>} />
             <Route path="/announcement" element={<AdminOnly><Announcement /></AdminOnly>} />
             <Route path="/study-plans" element={<AdminOnly><StudyPlans /></AdminOnly>} />
             <Route path="/achievements" element={<AdminOnly><Achievements /></AdminOnly>} />

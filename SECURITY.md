@@ -18,6 +18,7 @@
   رسايل تليجرام بتتعمل لها escape.
 - **تصدير CSV** بيحمي من حقن المعادلات في إكسل (`src/lib/csv.js`).
 - أي تغيير في الأدمن/الحظر بيتسجّل في سجل النشاط.
+- **ملفات «ملخصاتنا» (HTML من الأدمن):** الـbucket `materials` خاص (من غير روابط عامة)، والمعاينة في iframe `sandbox="allow-scripts"` من غير `allow-same-origin` على صفحة بـCSP صارمة (`default-src 'none'`، صور وخطوط `data:` بس)، فالملف مابيقدرش يقرا `localStorage` ولا يكلّم أي سيرفر. فحص الملف قبل الرفع (iframe/object/embed/base وmeta refresh وscript وform خارجيين) تسهيل مش حماية، والعزل الفعلي في التطبيق. اللوحة بتشتغل بحساب الأدمن ومفيش `service_role` في الفرونت.
 
 ## فحوصات دورية مقترحة
 1. `npm audit --omit=dev` (فيه ثغرتين متوسطتين معروفتين في `react-router`، مخاطرهم قليلة هنا. شوف `PROJECT_MEMORY.md`).
