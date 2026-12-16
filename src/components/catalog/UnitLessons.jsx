@@ -42,6 +42,89 @@ export default function UnitLessons({ subject, unit, units, lessons, savedLesson
     [units, subject.unit_label, subject.branch_label, subject.branch_numbered, unitId],
   );
 
+  const addOne = async () => {
+    const problem = validateTitle(newTitle);
+    if (problem) { toast(problem, 'error'); return; }
+    if (findDuplicateLesson(lessons, unitId, newTitle)) { toast(duplicateMessage, 'error'); return; }
+    setBusy(true);
+    const title = newTitle.trim();
+    const { error } = await supabase.from('catalog_lessons').insert(buildUnitLessonRows(subject.id, unitId, [title], nextLessonOrder(lessons, unitId)));
+    setBusy(false);
+    if (error) { toast(isUniqueViolation(error) ? duplicateMessage : 'تعذّرت إضافة الدرس', 'error', error); return; }
+    audit('catalog_lessons_add', `إضافة درس إلى ${where} في "${subject.subject_name}": ${title}`);
+    setNewTitle('');
+    toast('اتضاف الدرس');
+    await onReload();
+  };
+
+  const addBulk = async () => {
+    const plan = planBulkInUnit(bulkText, lessons, unitId);
+    if (plan.toAdd.length === 0) { toast(plan.skipped > 0 ? `مفيش حاجة جديدة: اتخطى ${plan.skipped}` : 'اكتب الدروس، كل سطر درس', 'error'); return; }
+    setBusy(true);
+    const { error } = await supabase.from('catalog_lessons').insert(buildUnitLessonRows(subject.id, unitId, plan.toAdd, nextLessonOrder(lessons, unitId)));
+    setBusy(false);
+    if (error) { toast(isUniqueViolation(error) ? duplicateMessage : 'تعذّرت الإضافة المجمّعة. ماتضافش أي درس', 'error', error); return; }
+    audit('catalog_lessons_add', `إضافة مجمّعة إلى ${where} في "${subject.subject_name}": اتضاف ${plan.toAdd.length}، اتخطى ${plan.skipped}`);
+    setBulkText('');
+    toast(`اتضاف ${plan.toAdd.length}، اتخطى ${plan.skipped} (المكرر جوه الوحدة)`);
+    await onReload();
+  };
+
+  const saveTitle = async (lesson) => {
+    const problem = validateTitle(editTitle);
+    if (problem) { toast(problem, 'error'); return; }
+    const title = editTitle.trim();
+    if (title === lesson.title) { setEditingId(null); return; }
+    if (findDuplicateLesson(lessons, unitId, title, lesson.id)) { toast(duplicateMessage, 'error'); return; }
+    if (lesson.is_active) {
+      const ok = await confirm(
+        'الدرس ده ظاهر للطلاب. تعديل عنوانه بيخلّيه "جديد" عند الطلاب اللي نسخوا القديم، فهيطلعلهم مكرر.\nصحّح الأخطاء الإملائية قبل ما الطلاب ينسخوا. تكمّل؟',
+        { confirmLabel: 'عدّل العنوان' }
+      );
+      if (!ok) return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from('catalog_lessons').update({ title }).eq('id', lesson.id);
+    setBusy(false);
+    if (error) { toast(isUniqueViolation(error) ? duplicateMessage : 'تعذّر تعديل العنوان', 'error', error); return; }
+    setEditingId(null);
+    toast('اتعدّل العنوان');
+    await onReload();
+  };
+
+  const toggleActive = async (lesson) => {
+    setBusy(true);
+    const { error } = await supabase.from('catalog_lessons').update({ is_active: !lesson.is_active }).eq('id', lesson.id);
+    setBusy(false);
+    if (error) { toast('تعذّر تغيير حالة الدرس', 'error', error); return; }
+    await onReload();
+  };
+
+  const removeLesson = async (lesson) => {
+    const ok = await confirm(`هتمسح الدرس "${lesson.title}" نهائيًا. الإخفاء أفضل لو عايز ترجعه بعدين. متأكد؟`, { danger: true, confirmLabel: 'مسح نهائي' });
+    if (!ok) return;
+    setBusy(true);
+    const { error } = await supabase.from('catalog_lessons').delete().eq('id', lesson.id);
+    setBusy(false);
+    if (error) { toast('تعذّر مسح الدرس', 'error', error); return; }
+    audit('catalog_lesson_delete', `مسح درس من ${where} في "${subject.subject_name}": ${lesson.title}`);
+    toast('اتمسح الدرس');
+    setPicked((prev) => { const n = new Set(prev); n.delete(lesson.id); return n; });
+    await onReload();
+  };
+
+  const move = (id, dir) => { if (!busy) setLessons((prev) => moveLesson(prev, id, dir)); };
+
+  const saveOrder = async () => {
+    setBusy(true);
+    const { error } = await supabase.from('catalog_lessons').upsert(reorderLessonRows(lessons, unitId), { onConflict: 'id' });
+    setBusy(false);
+    if (error) { toast('تعذّر حفظ الترتيب', 'error', error); return; }
+    audit('catalog_lessons_reorder', `ترتيب ${mine.length} درس في ${where} في "${subject.subject_name}"`);
+    toast('اتحفظ الترتيب');
+    await onReload();
+  };
+
   const togglePick = (id) => setPicked((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allPicked = mine.length > 0 && mine.every((l) => picked.has(l.id));
   const toggleAll = () => setPicked(allPicked ? new Set() : new Set(mine.map((l) => l.id)));

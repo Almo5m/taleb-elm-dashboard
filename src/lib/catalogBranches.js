@@ -43,7 +43,6 @@ export function branchHeading(label, numbered, number, title) {
   return numbered ? formatUnitTitle(String(label ?? '').trim() || DEFAULT_BRANCH_LABEL, number, name) : name;
 }
 
-const termLabelOf = (term) => TERM_TABS.find((t) => t.term === (term ?? null))?.label ?? '';
 const byOrder = (a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || (a.id > b.id ? 1 : a.id < b.id ? -1 : 0);
 
 /**

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test:lib": "node --test \"tests/lib/*.test.mjs\"",
     "test:sql": "node --test \"tests/sql/*.test.mjs\"",
-    "test:edge": "deno test --no-lock --allow-read --allow-env --import-map=tests/edge/import_map.json tests/edge/"
+    "test:edge": "deno test --no-lock --allow-read --allow-env --import-map=tests/edge/import_map.json tests/edge/",
+    "lint": "eslint src public/material-preview.js vite.config.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
@@ -20,6 +21,10 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.15.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.13",
     "vite": "^5.4.8",

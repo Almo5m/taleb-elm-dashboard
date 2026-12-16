@@ -375,4 +375,4 @@ git add . ; git commit -m "..." ; git push origin main
 - **ملفات:** `lib/catalogBranches.js`، `lib/catalogUnits.js` (الشجرة، الترقيم، التكرار، النسخ)، اختبارات `catalogBranches.test.mjs` (١٤) و`catalog-branches-contract.test.mjs` (٥). ٢٦٩ اختبار بيعدّوا و`vite build`.
 - **مااتجرّبش:** على Supabase حقيقي (الـSQL لسه مااتشغّلش)، ولا في متصفح. أسماء إجراءات سجل النشاط هي القديمة (`catalog_unit_add/edit/delete/reorder`) والتفاصيل بتقول فرع/وحدة.
 - **للتشغيل:** `supabase_catalog_branches.sql` بعد `supabase_catalog_units.sql`. بعدها فتح مادة وتبويب «الفروع».
-
+- **٢٠٢٦-١٢-١٦ (إصلاح):** صفحة المنهج اتكسرت بـ`addOne is not defined` (بند ٣٨ في PROBLEMS_LOG)، اتصلّحت وأُضيف `npm run lint` (ESLint no-undef) كفحص ثابت قبل التسليم.
