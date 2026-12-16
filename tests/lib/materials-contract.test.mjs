@@ -1,5 +1,5 @@
 // عقد «ملخصاتنا» مقابل sql/supabase_catalog_materials.sql: أسماء الجداول والأعمدة والدالة والـbucket اللي الواجهة بتستخدمها.
-// الملف ماوصلش وقت بناء الصفحة (الأسماء من DASHBOARD_TODO_materials.md)، فالاختبار بيتخطى نفسه لحد ما يتنسخ في sql/،
+// الملف اتنسخ في sql/ والعقد شغال. الاختبار بيتخطى نفسه بس لو الملف اتشال.
 // وبعدها بيشتغل لوحده. لو فشل، الأسماء في src/lib/materialsApi.js وmaterials.js هي اللي تتصلّح (بند ٢٧ و٣٠ في PROBLEMS_LOG).
 import test from 'node:test';
 import assert from 'node:assert/strict';

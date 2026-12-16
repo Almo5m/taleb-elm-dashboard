@@ -61,6 +61,16 @@ export function formatUnitTitle(label, number, name) {
   return `${words.join(' ')} ${word ?? toArabicDigits(number)}: ${title}`;
 }
 
+// ---------- الشجرة: فرع ← وحدة (supabase_catalog_branches.sql) ----------
+// الصف من غير parent_id هو «جذر»: لو ليه وحدات تحته فهو فرع، وإلا وحدة عادية. عمقين بس (بيتفرض بتريجر).
+// الصفوف القديمة (قبل الفروع) مفيهاش parent_id أصلًا، فكلها جذور وكل حاجة تحت بتشتغل زي ما كانت.
+export const parentOf = (u) => u.parent_id ?? null;
+export const rootsOf = (units) => units.filter((u) => parentOf(u) === null);
+export const childrenOf = (units, id) => units.filter((u) => parentOf(u) === id);
+export const hasChildren = (units, id) => units.some((u) => parentOf(u) === id);
+export const branchesOf = (units) => rootsOf(units).filter((u) => hasChildren(units, u.id));
+export const plainRootsOf = (units) => rootsOf(units).filter((u) => !hasChildren(units, u.id));
+
 // ---------- الترقيم والتجميع ----------
 
 const bySort = (a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || (a.id > b.id ? 1 : a.id < b.id ? -1 : 0);
@@ -69,25 +79,37 @@ const bySort = (a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 
 export const unitsOfTerm = (units, term) => units.filter((u) => (u.term ?? null) === term).sort(bySort);
 
 /**
- * رقم كل وحدة جوه ترمها: بيبدأ من ١ في كل ترم، والوحدات المخفية بتتخطى (مش ظاهرة للطالب، فمالهاش رقم).
- * ⚠️ افتراض: السيرفر بيرقّم الظاهر بس. لو بيرقّم الكل، غيّر الشرط هنا.
+ * رقم كل وحدة زي ما السيرفر بيحسبه (get_catalog_curriculum_v2): الظاهر بس بيتعدّ.
+ * - الجذور (وحدات عادية وفروع مع بعض) بتترقّم جوه ترمها، بيبدأ من ١ في كل ترم.
+ * - وحدات الفرع بتترقّم جوه فرعها وترمها. فرع مخفي بيخفي كل وحداته (من غير رقم).
+ * الوحدة المخفية رقمها null.
  */
 export function unitNumbers(units) {
   const numbers = {};
+  const roots = rootsOf(units);
   for (const tab of TERM_TABS) {
     let n = 0;
-    for (const u of unitsOfTerm(units, tab.term)) numbers[u.id] = u.is_active ? (n += 1) : null;
+    for (const u of unitsOfTerm(roots, tab.term)) numbers[u.id] = u.is_active ? (n += 1) : null;
+  }
+  for (const parent of roots) {
+    const kids = childrenOf(units, parent.id);
+    if (kids.length === 0) continue;
+    for (const tab of TERM_TABS) {
+      let n = 0;
+      for (const u of unitsOfTerm(kids, tab.term)) numbers[u.id] = parent.is_active && u.is_active ? (n += 1) : null;
+    }
   }
   return numbers;
 }
 
-/** تحريك وحدة جوه ترمها بس (بيتخطى وحدات الأترام التانية). بيرجّع قايمة جديدة أو نفسها لو مفيش حركة */
+/** تحريك وحدة جوه ترمها وجوه نفس فرعها بس (بيتخطى وحدات الأترام والفروع التانية). بيرجّع قايمة جديدة أو نفسها لو مفيش حركة */
 export function moveUnit(units, id, dir) {
   const index = units.findIndex((u) => u.id === id);
   if (index < 0) return units;
   const term = units[index].term ?? null;
+  const parent = parentOf(units[index]);
   let to = index + dir;
-  while (to >= 0 && to < units.length && (units[to].term ?? null) !== term) to += dir;
+  while (to >= 0 && to < units.length && ((units[to].term ?? null) !== term || parentOf(units[to]) !== parent)) to += dir;
   if (to < 0 || to >= units.length) return units;
   const copy = [...units];
   [copy[index], copy[to]] = [copy[to], copy[index]];
@@ -95,9 +117,25 @@ export function moveUnit(units, id, dir) {
   return copy.map((u, i) => ({ ...u, sort_order: i + 1 }));
 }
 
+/**
+ * تحريك وحدة بين الإخوات الظاهرين بس (siblings = القايمة المعروضة بترتيبها). بتتبدّل مع جارها الظاهر،
+ * فالعرض بيتحرك فعلًا حتى لو بين الاتنين صفوف مش ظاهرة في نفس التبويب (فرع في تبويب الوحدات مثلًا).
+ */
+export function moveAmong(units, siblings, id, dir) {
+  const at = siblings.findIndex((u) => u.id === id);
+  const neighbor = siblings[at + dir];
+  if (at < 0 || !neighbor) return units;
+  const a = units.findIndex((u) => u.id === id);
+  const b = units.findIndex((u) => u.id === neighbor.id);
+  if (a < 0 || b < 0) return units;
+  const copy = [...units];
+  [copy[a], copy[b]] = [copy[b], copy[a]];
+  return copy.map((u, i) => ({ ...u, sort_order: i + 1 }));
+}
+
 /** كتابة الترتيب: كل وحدات المادة بأرقام متتالية من ١ (upsert بالـ id) */
 export function reorderUnitRows(units) {
-  return units.map((u, i) => ({ id: u.id, subject_id: u.subject_id, title: u.title, term: u.term ?? null, is_active: u.is_active, sort_order: i + 1 }));
+  return units.map((u, i) => ({ id: u.id, subject_id: u.subject_id, title: u.title, term: u.term ?? null, is_active: u.is_active, sort_order: i + 1, ...('parent_id' in u ? { parent_id: u.parent_id ?? null } : {}) }));
 }
 
 export const unitOrderChanged = (saved, current) => saved.length !== current.length || saved.some((u, i) => u.id !== current[i].id);
@@ -127,10 +165,10 @@ export function validateUnitLabel(label) {
   return null;
 }
 
-/** وحدة بنفس الاسم في نفس المادة والترم؟ (قص المسافات وتجاهل حالة الأحرف) */
-export function findDuplicateUnit(units, title, term, ignoreId = null) {
+/** وحدة بنفس الاسم في نفس المادة والفرع والترم؟ (قص المسافات وتجاهل حالة الأحرف). parentId = null للجذور */
+export function findDuplicateUnit(units, title, term, ignoreId = null, parentId = null) {
   const key = normalizeTitle(title);
-  return units.find((u) => u.id !== ignoreId && (u.term ?? null) === (term ?? null) && normalizeTitle(u.title) === key) || null;
+  return units.find((u) => u.id !== ignoreId && parentOf(u) === (parentId ?? null) && (u.term ?? null) === (term ?? null) && normalizeTitle(u.title) === key) || null;
 }
 
 /** دروس وحدة (أو الدروس من غير وحدة لو unitId = null) مرتبة */
@@ -218,30 +256,51 @@ export function planMoveLessons(allLessons, ids, targetUnit) {
  * خطة نسخ: الوحدات الظاهرة بدروسها الظاهرة (بنفس الترتيب والترم) + الدروس الظاهرة من غير وحدة.
  * - وحدة بنفس الاسم والترم موجودة في الهدف: بنضيف لها الدروس الناقصة بس (تخطي المكرر جوه الوحدة).
  * - وحدة جديدة: بتتضاف بعد آخر ترتيب في الهدف مع دروسها.
+ * - الفروع: الفرع الظاهر بيتنسخ (أو بيتدمج في فرع بنفس الاسم) ومعاه وحداته الظاهرة تحته. فرع مخفي مبيتنسخش ولا وحداته.
+ *   createChildren/mergeChildren للوحدات اللي تحت فرع: parentIndex = مكان الفرع في createUnits (لسه هيتعمل)، أو parentId = فرع موجود.
  */
 export function planCurriculumCopy({ sourceUnits, sourceLessons, targetUnits, targetLessons }) {
   const activeLessons = (unitId) => lessonsOfUnit(sourceLessons, unitId).filter((l) => l.is_active);
   const createUnits = [];
   const mergeUnits = [];
+  const createChildren = [];
+  const mergeChildren = [];
   let skippedLessons = 0;
   let order = nextUnitOrder(targetUnits);
 
-  for (const u of [...sourceUnits].filter((x) => x.is_active).sort(bySort)) {
+  const missingTitles = (existing, titles) => {
+    const seen = new Set(lessonsOfUnit(targetLessons, existing.id).map((l) => normalizeTitle(l.title)));
+    const toAdd = [];
+    for (const t of titles) {
+      const key = normalizeTitle(t);
+      if (seen.has(key)) { skippedLessons += 1; continue; }
+      seen.add(key);
+      toAdd.push(t);
+    }
+    return { unitId: existing.id, title: existing.title, toAdd, startOrder: nextLessonOrder(targetLessons, existing.id) };
+  };
+
+  for (const u of rootsOf(sourceUnits).filter((x) => x.is_active).sort(bySort)) {
     const titles = activeLessons(u.id).map((l) => l.title);
     const existing = findDuplicateUnit(targetUnits, u.title, u.term ?? null);
+    let ref;
     if (existing) {
-      const seen = new Set(lessonsOfUnit(targetLessons, existing.id).map((l) => normalizeTitle(l.title)));
-      const toAdd = [];
-      for (const t of titles) {
-        const key = normalizeTitle(t);
-        if (seen.has(key)) { skippedLessons += 1; continue; }
-        seen.add(key);
-        toAdd.push(t);
-      }
-      mergeUnits.push({ unitId: existing.id, title: existing.title, toAdd, startOrder: nextLessonOrder(targetLessons, existing.id) });
+      mergeUnits.push(missingTitles(existing, titles));
+      ref = { parentId: existing.id };
     } else {
       createUnits.push({ title: u.title, term: u.term ?? null, sort_order: order, lessons: titles });
       order += 1;
+      ref = { parentIndex: createUnits.length - 1 };
+    }
+    for (const c of childrenOf(sourceUnits, u.id).filter((x) => x.is_active).sort(bySort)) {
+      const ctitles = activeLessons(c.id).map((l) => l.title);
+      const existingChild = ref.parentId !== undefined ? findDuplicateUnit(targetUnits, c.title, c.term ?? null, null, ref.parentId) : null;
+      if (existingChild) {
+        mergeChildren.push(missingTitles(existingChild, ctitles));
+      } else {
+        createChildren.push({ ...ref, title: c.title, term: c.term ?? null, sort_order: order, lessons: ctitles });
+        order += 1;
+      }
     }
   }
 
@@ -253,8 +312,10 @@ export function planCurriculumCopy({ sourceUnits, sourceLessons, targetUnits, ta
     seenNone.add(key);
     noUnit.push(l.title);
   }
-  const addedLessons = createUnits.reduce((s, u) => s + u.lessons.length, 0) + mergeUnits.reduce((s, u) => s + u.toAdd.length, 0) + noUnit.length;
-  return { createUnits, mergeUnits, noUnit, noUnitStart: nextLessonOrder(targetLessons, null), skippedLessons, addedLessons, addedUnits: createUnits.length };
+  const created = [...createUnits, ...createChildren];
+  const merged = [...mergeUnits, ...mergeChildren];
+  const addedLessons = created.reduce((s, u) => s + u.lessons.length, 0) + merged.reduce((s, u) => s + u.toAdd.length, 0) + noUnit.length;
+  return { createUnits, mergeUnits, createChildren, mergeChildren, noUnit, noUnitStart: nextLessonOrder(targetLessons, null), skippedLessons, addedLessons, addedUnits: created.length };
 }
 
 // ---------- الترم الحالي ----------

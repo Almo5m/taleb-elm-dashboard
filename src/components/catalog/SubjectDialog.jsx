@@ -6,10 +6,11 @@ import { logAction } from '../../lib/audit';
 import { GRADES, SYSTEMS, cleanTrack, hasTracks, reconcileTrack, tracksFor } from '../../lib/divisions';
 import { trackLabel, validateSubjectForm } from '../../lib/catalog';
 import { DEFAULT_UNIT_LABEL, LABEL_SUGGESTIONS, UNIT_LABEL_MAX, validateUnitLabel } from '../../lib/catalogUnits';
+import { BRANCH_LABEL_MAX, BRANCH_LABEL_SUGGESTIONS, DEFAULT_BRANCH_LABEL, branchErrorText, validateBranchLabel } from '../../lib/catalogBranches';
 
 // إضافة مادة (النظام والصف والشعبة من القوايم الحرفية + الاسم) أو تعديل اسمها وترتيبها
 // (التقسيم نفسه مبيتغيّرش بعد الإنشاء، مسّح وأضف من جديد لو غلط).
-export default function SubjectDialog({ mode, subject, defaults, subjects, supportsUnits = false, onClose, onSaved }) {
+export default function SubjectDialog({ mode, subject, defaults, subjects, supportsUnits = false, supportsBranches = false, onClose, onSaved }) {
   const toast = useToast();
   const me = useAppUser();
   const editing = mode === 'edit';
@@ -20,6 +21,8 @@ export default function SubjectDialog({ mode, subject, defaults, subjects, suppo
   const sameCombo = subjects.filter((s) => s.system === system && s.grade === grade && cleanTrack(s.track) === track);
   const [order, setOrder] = useState(editing ? String(subject.sort_order ?? 1) : String(sameCombo.reduce((m, s) => Math.max(m, s.sort_order || 0), 0) + 1));
   const [unitLabel, setUnitLabel] = useState(editing ? subject.unit_label || DEFAULT_UNIT_LABEL : DEFAULT_UNIT_LABEL);
+  const [branchLabel, setBranchLabel] = useState(editing ? subject.branch_label || DEFAULT_BRANCH_LABEL : DEFAULT_BRANCH_LABEL);
+  const [branchNumbered, setBranchNumbered] = useState(editing ? !!subject.branch_numbered : false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -29,15 +32,20 @@ export default function SubjectDialog({ mode, subject, defaults, subjects, suppo
     const sortNum = Number(order);
     const orderProblem = !Number.isInteger(sortNum) || sortNum < 0 ? 'الترتيب لازم يكون رقم صحيح' : null;
     const labelProblem = supportsUnits ? validateUnitLabel(unitLabel) : null;
-    setError(problem || orderProblem || labelProblem || '');
-    if (problem || orderProblem || labelProblem) return;
+    const branchProblem = supportsUnits && supportsBranches ? validateBranchLabel(branchLabel) : null;
+    setError(problem || orderProblem || labelProblem || branchProblem || '');
+    if (problem || orderProblem || labelProblem || branchProblem) return;
     setSaving(true);
-    const row = { subject_name: name.trim(), sort_order: sortNum, ...(supportsUnits ? { unit_label: unitLabel.trim() } : {}) };
+    const row = {
+      subject_name: name.trim(), sort_order: sortNum,
+      ...(supportsUnits ? { unit_label: unitLabel.trim() } : {}),
+      ...(supportsUnits && supportsBranches ? { branch_label: branchLabel.trim(), branch_numbered: branchNumbered } : {}),
+    };
     const { error: err } = editing
       ? await supabase.from('catalog_subjects').update(row).eq('id', subject.id)
       : await supabase.from('catalog_subjects').insert({ system, grade, track, ...row });
     setSaving(false);
-    if (err) { toast(editing ? 'تعذّر تعديل المادة' : 'تعذّر إضافة المادة', 'error', err); return; }
+    if (err) { toast(branchErrorText(err) || (editing ? 'تعذّر تعديل المادة' : 'تعذّر إضافة المادة'), 'error', err); return; }
     logAction({
       adminId: me?.id, adminName: me?.name || 'أدمن', action: editing ? 'catalog_subject_edit' : 'catalog_subject_add', targetType: 'catalog_subject', targetId: editing ? subject.id : null,
       details: editing ? `تعديل مادة "${subject.subject_name}" ← "${row.subject_name}" (ترتيب ${sortNum}${supportsUnits && row.unit_label !== (subject.unit_label || DEFAULT_UNIT_LABEL) ? `، مسمى الوحدات "${row.unit_label}"` : ''})` : `إضافة مادة "${row.subject_name}" (${system} • ${grade}${track ? ` • ${track}` : ''})`,
@@ -112,6 +120,27 @@ export default function SubjectDialog({ mode, subject, defaults, subjects, suppo
             ))}
           </div>
           <p className="text-[11px] text-muted mt-1.5">بيظهر في عناوين الوحدات: الباب الأول، الوحدة الثانية، Unit 2. التغيير بيوصل التطبيق في أول مزامنة.</p>
+        </div>
+      )}
+      {supportsUnits && supportsBranches && (
+        <div className="mb-3">
+          <label className="text-xs text-muted font-semibold" htmlFor="sub-branch-label">مسمى الفروع في المادة دي (لو المادة بفروع)</label>
+          <input
+            id="sub-branch-label"
+            value={branchLabel}
+            maxLength={BRANCH_LABEL_MAX}
+            onChange={(e) => { setBranchLabel(e.target.value); setError(''); }}
+            className="input-field mt-1 max-w-xs"
+          />
+          <div className="flex flex-wrap gap-2 mt-2">
+            {BRANCH_LABEL_SUGGESTIONS.map((l) => (
+              <button key={l} type="button" onClick={() => setBranchLabel(l)} className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${branchLabel.trim() === l ? 'bg-ink text-accent border-ink' : 'bg-white text-muted border-surface-line hover:text-ink'}`}>{l}</button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm mt-2 cursor-pointer w-fit">
+            <input type="checkbox" checked={branchNumbered} onChange={(e) => setBranchNumbered(e.target.checked)} className="accent-accent-dark" />
+            رقّم الفروع («الفرع الأول: نحو»). من غير كده بتظهر بإسمها بس
+          </label>
         </div>
       )}
       {error && <p className="text-sm text-coral-dark font-semibold mb-2" role="alert">{error}</p>}

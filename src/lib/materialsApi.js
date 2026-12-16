@@ -1,6 +1,6 @@
 // الاتصال بـ Supabase لصفحة «ملخصاتنا»: الجداول والـbucket. المنطق النقي في materials.js.
 // كل عملية بترجّع { error } (أو بيانات)، والمستدعي هو اللي يعرض الرسالة. خطوات الرفع بترتيب ثابت ولو خطوة فشلت بننضّف اللي قبلها.
-// الأسماء بالحرف من DASHBOARD_TODO_materials.md؛ ملف supabase_catalog_materials.sql لسه مش في sql/ (tests/lib/materials-contract.test.mjs بيتخطى نفسه لحد ما يوصل).
+// الأسماء متطابقة مع sql/supabase_catalog_materials.sql (tests/lib/materials-contract.test.mjs بيتأكد من ده).
 import { supabase } from '../supabaseClient';
 import { fetchAll } from './fetchAll.js';
 import { BUCKET, newStoragePath, planTargets } from './materials.js';

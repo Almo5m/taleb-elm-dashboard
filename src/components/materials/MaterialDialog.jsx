@@ -128,7 +128,7 @@ export default function MaterialDialog({ mode, material, materials, subjects, su
         <div className="mb-4">
           <label className="text-xs text-muted font-semibold" htmlFor="mat-file">ملف HTML</label>
           <input id="mat-file" type="file" accept=".html,.htm,text/html" onChange={pickFile} className="input-field mt-1" />
-          <p className="text-[11px] text-muted mt-1.5">الملف لازم يكون مكتفي بنفسه: CSS وصور (base64) وخطوط داخله. الحد ٣ ميجا.</p>
+          <p className="text-[11px] text-muted mt-1.5">الملف لازم يكون مكتفي بنفسه: CSS وصور (base64) وخطوط داخله. الحد ٣ ميجا. قواعد الكتابة في docs/MATERIALS_HTML_GUIDE.md.</p>
           {inspection && (
             <div className="mt-2 space-y-1.5">
               {inspection.errors.map((m) => <p key={m} className="text-sm text-coral-dark font-semibold" role="alert">✕ {m}</p>)}

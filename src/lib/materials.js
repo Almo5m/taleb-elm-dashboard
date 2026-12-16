@@ -143,7 +143,7 @@ export function planMove(allMaterials, visibleIds, id, dir) {
 }
 
 // ---- الإحصائيات (دالة catalog_material_stats للأدمن) ----
-// اسم عمود المعرّف مش متوصّف في الوصف: بنقبل material_id أو id لحد ما ملف الـSQL يوصل ويتأكد (rooms-contract بيتخطى نفسه)
+// الدالة بترجّع material_id (متأكد من SQL). id مقبول احتياطًا بس
 export function statsMap(rows) {
   const map = {};
   for (const r of rows || []) {

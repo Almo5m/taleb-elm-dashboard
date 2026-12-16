@@ -141,7 +141,7 @@ export default function CatalogLessons() {
 
       {unitStats === null && (
         <p className="text-sm bg-amber/10 border border-amber/40 rounded-xl p-3 mb-5 text-amber-dark">
-          الوحدات والأترام لسه مش متفعّلة. شغّل في Supabase SQL Editor بالترتيب: <span className="font-mono" dir="ltr">supabase_catalog_subjects_link.sql</span> ثم <span className="font-mono" dir="ltr">supabase_catalog_units.sql</span> (وبعدها اختياري <span className="font-mono" dir="ltr">sql/supabase_catalog_units_admin.sql</span>). لحد كده الصفحة بتشتغل بالدروس من غير وحدات.
+          الوحدات والأترام لسه مش متفعّلة. شغّل في Supabase SQL Editor بالترتيب: <span className="font-mono" dir="ltr">supabase_catalog_subjects_link.sql</span> ثم <span className="font-mono" dir="ltr">supabase_catalog_units.sql</span> (وبعدها اختياري <span className="font-mono" dir="ltr">sql/supabase_catalog_units_admin.sql</span>، و<span className="font-mono" dir="ltr">supabase_catalog_branches.sql</span> لو عايز فروع جوه المادة). لحد كده الصفحة بتشتغل بالدروس من غير وحدات.
         </p>
       )}
 
@@ -171,6 +171,7 @@ export default function CatalogLessons() {
           defaults={{ system, grade, track }}
           subjects={subjects}
           supportsUnits={unitStats !== null}
+          supportsBranches={subjects.length > 0 && 'branch_label' in subjects[0]}
           onClose={() => setDialog(null)}
           onSaved={async () => { setDialog(null); await loadSubjects(); await loadAllStats(); }}
         />

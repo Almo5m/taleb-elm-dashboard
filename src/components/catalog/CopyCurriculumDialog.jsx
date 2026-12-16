@@ -5,10 +5,12 @@ import { useAppUser } from '../../context/AppUser';
 import { logAction } from '../../lib/audit';
 import { fetchAll } from '../../lib/fetchAll';
 import { groupSubjects, trackLabel } from '../../lib/catalog';
-import { buildUnitLessonRows, planCurriculumCopy } from '../../lib/catalogUnits';
+import { buildUnitLessonRows, childrenOf, planCurriculumCopy, rootsOf } from '../../lib/catalogUnits';
+import { branchErrorText } from '../../lib/catalogBranches';
 
 // نسخ منهج المادة (الوحدات الظاهرة بدروسها الظاهرة، بنفس الترتيب والترم + الدروس الظاهرة من غير وحدة) لمواد تانية.
 // وحدة بنفس الاسم والترم في الهدف: بتتضاف لها الدروس الناقصة بس. المكرر جوه الوحدة بيتخطّى.
+// الفروع بتتنسخ بوحداتها (فرع ظاهر بوحداته الظاهرة). مسمى الفروع وترقيمها من إعدادات كل مادة ومبيتنسخوش.
 // العملية مش ذرية عبر المواد (كل مادة لوحدها)، فالملخص بيقولك إيه اللي نجح وإيه اللي فشل.
 export default function CopyCurriculumDialog({ source, sourceUnits, sourceLessons, subjects, onClose, onDone }) {
   const toast = useToast();
@@ -18,7 +20,9 @@ export default function CopyCurriculumDialog({ source, sourceUnits, sourceLesson
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState(null);
 
-  const activeUnits = sourceUnits.filter((u) => u.is_active).length;
+  const activeRoots = rootsOf(sourceUnits).filter((u) => u.is_active);
+  const activeBranchUnits = activeRoots.reduce((n, r) => n + childrenOf(sourceUnits, r.id).filter((c) => c.is_active).length, 0);
+  const activeUnits = activeRoots.length + activeBranchUnits;
   const activeLessons = sourceLessons.filter((l) => l.is_active).length;
   const groups = useMemo(() => groupSubjects(subjects, { excludeId: source.id, query }), [subjects, source.id, query]);
 
@@ -38,20 +42,35 @@ export default function CopyCurriculumDialog({ source, sourceUnits, sourceLesson
     if (tu.error || tl.error) throw tu.error || tl.error;
     const plan = planCurriculumCopy({ sourceUnits, sourceLessons, targetUnits: tu.data, targetLessons: tl.data });
 
-    for (const m of plan.mergeUnits) {
+    for (const m of [...plan.mergeUnits, ...plan.mergeChildren]) {
       if (m.toAdd.length === 0) continue;
       const { error } = await supabase.from('catalog_lessons').insert(buildUnitLessonRows(targetId, m.unitId, m.toAdd, m.startOrder));
       if (error) throw error;
     }
-    for (const u of plan.createUnits) {
+    const createdRoots = [];
+    for (const [i, u] of plan.createUnits.entries()) {
       const { data, error } = await supabase
         .from('catalog_units')
         .insert({ subject_id: targetId, title: u.title, term: u.term, sort_order: u.sort_order, is_active: true })
         .select('id')
         .single();
       if (error) throw error;
+      createdRoots[i] = data.id;
       if (u.lessons.length > 0) {
         const { error: lessonError } = await supabase.from('catalog_lessons').insert(buildUnitLessonRows(targetId, data.id, u.lessons, 1));
+        if (lessonError) throw lessonError;
+      }
+    }
+    // وحدات تحت فرع: الفرع إما موجود في الهدف (parentId) أو لسه متعمل فوق (parentIndex)
+    for (const c of plan.createChildren) {
+      const { data, error } = await supabase
+        .from('catalog_units')
+        .insert({ subject_id: targetId, parent_id: c.parentId ?? createdRoots[c.parentIndex], title: c.title, term: c.term, sort_order: c.sort_order, is_active: true })
+        .select('id')
+        .single();
+      if (error) throw error;
+      if (c.lessons.length > 0) {
+        const { error: lessonError } = await supabase.from('catalog_lessons').insert(buildUnitLessonRows(targetId, data.id, c.lessons, 1));
         if (lessonError) throw lessonError;
       }
     }
@@ -79,7 +98,7 @@ export default function CopyCurriculumDialog({ source, sourceUnits, sourceLesson
     }
     setRunning(false);
     setResults(out);
-    if (firstError) toast('فشل النسخ لبعض المواد', 'error', firstError);
+    if (firstError) toast(branchErrorText(firstError) || 'فشل النسخ لبعض المواد', 'error', firstError);
     logAction({
       adminId: me?.id, adminName: me?.name || 'أدمن', action: 'catalog_curriculum_copy', targetType: 'catalog_subject', targetId: source.id,
       details: `نسخ منهج "${source.subject_name}" إلى ${out.length} مادة (وحدات ${out.reduce((s, r) => s + (r.units || 0), 0)}، دروس ${out.reduce((s, r) => s + (r.added || 0), 0)}، فشل ${out.filter((r) => r.error).length})`,
@@ -111,7 +130,7 @@ export default function CopyCurriculumDialog({ source, sourceUnits, sourceLesson
         <button onClick={onClose} className="btn-ghost !px-3 !py-1 text-xs shrink-0">إلغاء</button>
       </div>
       <p className="text-xs text-muted mb-3">
-        هتتنسخ {activeUnits} وحدة ظاهرة ودروسها الظاهرة، بنفس الترتيب والترم، ومعاهم الدروس الظاهرة من غير وحدة. الوحدة اللي بنفس الاسم والترم في المادة الهدف بتتضاف لها الدروس الناقصة بس.
+        هتتنسخ {activeUnits} وحدة ظاهرة{activeBranchUnits > 0 ? ` (منها ${activeBranchUnits} تحت فروع، والفروع بتتنسخ معاها)` : ''} ودروسها الظاهرة، بنفس الترتيب والترم، ومعاهم الدروس الظاهرة من غير وحدة. الوحدة اللي بنفس الاسم والترم في المادة الهدف بتتضاف لها الدروس الناقصة بس.
       </p>
       {activeLessons + activeUnits === 0 && <p className="text-sm text-coral-dark mb-3" role="alert">مفيش وحدات ولا دروس ظاهرة في المادة دي عشان تتنسخ.</p>}
       <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث باسم المادة" className="input-field mb-3" aria-label="بحث في المواد" />

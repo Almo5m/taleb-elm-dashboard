@@ -67,7 +67,8 @@ test('v5/v6: أعمدة الجداول اللي بنقراها', { skip }, () =>
 });
 
 test('v5/v6: مفاتيح الإعدادات والحدود', { skip }, () => {
-  for (const key of Object.keys(GROWTH_SETTINGS)) assert.ok(sql.includes(`'${key}'`), key);
+  // rooms_presence في v7 و rooms_study/rooms_awards في v8..v11 (واختباراتهم تحت)، فهنا اللي معرّف في v5/v6 بس
+  for (const key of Object.keys(GROWTH_SETTINGS).filter((k) => !['rooms_presence', 'rooms_study', 'rooms_awards'].includes(k))) assert.ok(sql.includes(`'${key}'`), key);
   for (const f of GROWTH_SETTINGS.rooms_rewards.fields) assert.ok(sql.includes(`"${f.key}"`), f.key);
   for (const key of ['max_active_challenges', 'max_challenges_per_room', 'max_challenge_log_per_call', 'max_focus_sessions_per_day', 'max_free_rooms_per_student']) {
     assert.ok(LIMIT_FIELDS.some((f) => f.key === key), key);
@@ -116,7 +117,7 @@ test('v8..v11: مستويات الإيقاف والإعدادات والأعمد
   for (const key of ['study', 'tasks', 'catchup', 'awards']) assert.ok(CONTROL_LEVELS.some((l) => l.key === key) && studySql.includes(`'${key}'`), key);
   for (const key of Object.keys(GROWTH_SETTINGS).filter((k) => ['rooms_study', 'rooms_awards'].includes(k))) {
     assert.ok(studySql.includes(`'${key}'`), key);
-    for (const f of GROWTH_SETTINGS[key].fields) assert.ok(studySql.includes(`"${f.key}"`), `${key}.${f.key}`);
+    for (const f of GROWTH_SETTINGS[key].fields) assert.ok(studySql.includes(`"${f.key}"`) || studySql.includes(`'${f.key}'`), `${key}.${f.key}`); // JSON حرفي أو jsonb_build_object
   }
   for (const col of ['session_max_minutes', 'daily_tasks_count']) assert.ok(studySql.includes(col), col);
   for (const metric of ['room_study_hours', 'room_streak', 'room_tasks_done', 'room_awards']) assert.ok(studySql.includes(metric), metric);
