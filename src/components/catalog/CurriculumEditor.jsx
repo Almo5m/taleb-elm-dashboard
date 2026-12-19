@@ -14,6 +14,7 @@ import {
 } from '../../lib/catalogBranches';
 import CopyCurriculumDialog from './CopyCurriculumDialog';
 import UnitLessons from './UnitLessons';
+import StudentPreview from './StudentPreview';
 
 const UNIT_DUPLICATE = 'فيه وحدة بنفس الاسم في نفس المادة والترم (قص المسافات وتجاهل حالة الأحرف)';
 const CHILD_DUPLICATE = 'فيه وحدة بنفس الاسم في نفس الفرع والترم (قص المسافات وتجاهل حالة الأحرف)';
@@ -95,6 +96,7 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
   const [editTitle, setEditTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const audit = (action, details) => logAction({ adminId: me?.id, adminName: me?.name || 'أدمن', action, targetType: 'catalog_subject', targetId: subject.id, details });
 
@@ -443,8 +445,10 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
         <Stamp tone="forest">{stat.visible} درس ظاهر</Stamp>
         <Stamp tone="ink">{stat.hidden} مخفي</Stamp>
         <span className="text-xs text-muted">{summary.plain + summary.children} وحدة{summary.branches ? ` · ${summary.branches} ${branchLabel}` : ''}</span>
-        <button onClick={() => setCopyOpen((v) => !v)} className="btn-ghost !px-3 !py-1 text-xs mr-auto" disabled={lessons === null || units === null}>نسخ المنهج لمواد تانية</button>
+        <button onClick={() => setPreviewOpen((v) => !v)} className="btn-ghost !px-3 !py-1 text-xs mr-auto" aria-expanded={previewOpen}>شوف زي الطالب</button>
+        <button onClick={() => setCopyOpen((v) => !v)} className="btn-ghost !px-3 !py-1 text-xs" disabled={lessons === null || units === null}>نسخ المنهج لمواد تانية</button>
       </div>
+      {previewOpen && <StudentPreview key={`${subject.id}-${savedUnits.length}-${savedLessons.length}`} subjectId={subject.id} onClose={() => setPreviewOpen(false)} />}
 
       {stat.visible > WARN_VISIBLE && (
         <p className="text-sm bg-amber/10 border border-amber/40 rounded-xl p-3 mb-3 text-amber-dark font-semibold" role="alert">
