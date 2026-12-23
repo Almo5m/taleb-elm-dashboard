@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
-import { PageHeader, Spinner, Stamp, EmptyState, useToast, useConfirm } from '../components/UI';
+import { PageHeader, Spinner, EmptyState, useToast, useConfirm } from '../components/UI';
 import { useAppUser } from '../context/AppUser';
 import { logAction } from '../lib/audit';
 import { fetchAll } from '../lib/fetchAll';

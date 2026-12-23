@@ -20,7 +20,7 @@ export function buildStudentPreview(payload) {
 
   for (const u of arr(payload.units)) {
     const kids = arr(u?.children);
-    if (kids.length) {
+    if (kids.length || u?.is_branch === true) {
       counts.branches += 1;
       rows.push({ kind: 'branch', id: u.id, term: u.term ?? null, title: branchHeading(branchLabel, numbered, u.no, u.title), depth: 0 });
       rows.push(...lessonRows(u.lessons, 1));

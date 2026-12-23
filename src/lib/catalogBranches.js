@@ -2,7 +2,7 @@
 // الأصل: sql/supabase_catalog_branches.sql. الفرع = وحدة جذر ليها وحدات تحتها (parent_id)، عمقين بس.
 // الفرع من غير وحدات هو وحدة عادية بالتعريف (نفس منطق السيرفر والتطبيق)، فالفرع بيتكوّن لما تضيف له أول وحدة.
 import {
-  DEFAULT_UNIT_LABEL, TERM_TABS, childrenOf, findDuplicateUnit, formatUnitTitle, hasChildren, nextUnitOrder, parentOf,
+  DEFAULT_UNIT_LABEL, TERM_TABS, childrenOf, findDuplicateUnit, formatUnitTitle, hasChildren, isBranchUnit, nextUnitOrder, parentOf,
   rootsOf, unitNumbers, unitsOfTerm, validateUnitTitle,
 } from './catalogUnits.js';
 
@@ -55,7 +55,7 @@ export function moveTargets(units, { unitLabel = DEFAULT_UNIT_LABEL, branchLabel
   const out = [];
   for (const tab of TERM_TABS) {
     for (const u of unitsOfTerm(rootsOf(units), tab.term)) {
-      const branch = hasChildren(units, u.id);
+      const branch = isBranchUnit(units, u);
       if (u.id !== excludeId) {
         out.push({
           id: u.id,
@@ -91,7 +91,7 @@ export function planUnitMove(units, id, newParentId) {
     if (!target || parentOf(target) !== null) return { error: 'الفرع مش موجود' };
     if (target.id === unit.id) return { error: 'الوحدة مينفعش تبقى تابعة لنفسها' };
     if (target.subject_id !== unit.subject_id) return { error: 'الفرع ده مش تابع لنفس مادة الوحدة' };
-    if (hasChildren(units, unit.id)) return { error: 'الوحدة دي تحتها وحدات تانية: انقلها الأول' };
+    if (isBranchUnit(units, unit)) return { error: hasChildren(units, unit.id) ? 'الوحدة دي تحتها وحدات تانية: انقلها الأول' : 'الفرع مينفعش يبقى تحت فرع: مستويين بس' };
   }
   const parent = target ? target.id : null;
   if (parentOf(unit) === parent) return { error: 'الوحدة هناك أصلًا' };
@@ -102,7 +102,7 @@ export function planUnitMove(units, id, newParentId) {
 /** ملخص الشجرة للعدّادات: فروع، وحدات تحت فروع، وحدات عادية */
 export function treeSummary(units) {
   const roots = rootsOf(units);
-  const branches = roots.filter((u) => hasChildren(units, u.id));
+  const branches = roots.filter((u) => isBranchUnit(units, u));
   return { branches: branches.length, children: units.length - roots.length, plain: roots.length - branches.length };
 }
 
@@ -118,6 +118,7 @@ export function branchErrorText(error) {
   if (error.code === '23514' && /branch_label_len/.test(text)) return `مسمى الفروع من ١ لـ ${BRANCH_LABEL_MAX} حرف`;
   if (error.code === '23514' && /[\u0600-\u06FF]/.test(error.message || '')) return error.message; // رسايل تريجر الشجرة (عربي من السيرفر)
   if (error.code === '23503' && /parent_id|catalog_units/i.test(text)) return 'الفرع ده تحته وحدات: انقلها أو امسحها الأول';
+  if ((error.code === 'PGRST204' || error.code === '42703') && /is_branch/.test(text)) return 'الفرع من غير وحدات محتاج تشغّل supabase_catalog_branches_direct.sql على Supabase الأول';
   return null;
 }
 

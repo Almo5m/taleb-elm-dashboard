@@ -177,3 +177,44 @@ test('تحريك بين الإخوات الظاهرين بس', () => {
   assert.deepEqual(moveAmong(tree, [tree[3], tree[4]], 11, -1).map((u) => u.id), [1, 2, 3, 11, 10, 12, 13]);
   assert.equal(moveAmong(tree, [tree[3], tree[4]], 99, 1), tree);
 });
+
+// ---------- فرع بدروس مباشرة من غير وحدات (is_branch) ----------
+import { isBranchUnit, branchesOf as _branchesOf, plainRootsOf as _plainRootsOf } from '../../src/lib/catalogUnits.js';
+import { moveTargets as _moveTargets, planUnitMove as _planUnitMove, treeSummary as _treeSummary, branchErrorText as _branchErrorText } from '../../src/lib/catalogBranches.js';
+import { buildStudentPreview as _preview } from '../../src/lib/studentPreview.js';
+
+const row = (id, title, o = {}) => ({ id, subject_id: 1, title, parent_id: null, term: null, is_active: true, sort_order: id, is_branch: false, ...o });
+
+test('is_branch: فرع من غير وحدات بيتعدّ فرع، والوحدة العادية لأ، والقديم (تحته وحدات من غير علامة) فرع', () => {
+  const units = [row(1, 'نصوص', { is_branch: true }), row(2, 'عادية'), row(3, 'قديم'), row(4, 'س', { parent_id: 3 })];
+  assert.deepEqual(_branchesOf(units).map((u) => u.id), [1, 3]);
+  assert.deepEqual(_plainRootsOf(units).map((u) => u.id), [2]);
+  assert.equal(isBranchUnit(units, units[1]), false);
+  assert.equal(isBranchUnit(units, null), false);
+  assert.deepEqual(_treeSummary(units), { branches: 2, children: 1, plain: 1 });
+});
+
+test('وجهات نقل الدروس: الفرع الفاضي وجهة (دروس مباشرة)', () => {
+  const units = [row(1, 'نصوص', { is_branch: true })];
+  const t = _moveTargets(units, {});
+  assert.equal(t.length, 1);
+  assert.match(t[0].text, /دروس الفرع مباشرة/);
+});
+
+test('نقل: فرع (حتى الفاضي) مينفعش يتنقل تحت فرع، ووحدة عادية تتنقل تحت فرع فاضي', () => {
+  const units = [row(1, 'ف١', { is_branch: true }), row(2, 'ف٢', { is_branch: true }), row(3, 'عادية')];
+  assert.match(_planUnitMove(units, 2, 1).error, /مستويين بس/);
+  assert.equal(_planUnitMove(units, 3, 1).patch.parent_id, 1);
+});
+
+test('رسالة خطأ لو عمود is_branch مش موجود على السيرفر', () => {
+  assert.match(_branchErrorText({ code: 'PGRST204', message: "Could not find the 'is_branch' column of 'catalog_units'" }), /supabase_catalog_branches_direct\.sql/);
+  assert.match(_branchErrorText({ code: '42703', message: 'column "is_branch" does not exist' }), /branches_direct/);
+  assert.equal(_branchErrorText({ code: 'PGRST204', message: 'other column' }), null);
+});
+
+test('معاينة الطالب: فرع بعلامة is_branch من غير children بيتعرض فرع بدروسه', () => {
+  const v = _preview({ units: [{ id: 1, title: 'نصوص', no: 1, is_branch: true, lessons: [{ id: 5, title: 'نص١' }], children: [] }, { id: 2, title: 'عادية', no: 2, is_branch: false, lessons: [], children: [] }] });
+  assert.deepEqual(v.rows.map((r) => [r.kind, r.depth, r.title]), [['branch', 0, 'نصوص'], ['lesson', 1, 'نص١'], ['unit', 0, 'الوحدة الثانية: عادية']]);
+  assert.equal(v.counts.branches, 1);
+});

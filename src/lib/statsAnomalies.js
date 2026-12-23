@@ -4,7 +4,6 @@
 
 export const MAX_HOURS_PER_DAY = 16; // نفس السقف اللي بتستخدمه مكافآت الانتظام (مفيش إنسان بيذاكر أكتر منه يوميًا بشكل مستمر)
 export const WATCH_HOURS_PER_DAY = 10;
-const DAY_MS = 24 * 3600 * 1000;
 
 const HOUR_MS = 3600 * 1000;
 

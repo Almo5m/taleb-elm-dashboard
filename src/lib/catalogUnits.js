@@ -68,8 +68,10 @@ export const parentOf = (u) => u.parent_id ?? null;
 export const rootsOf = (units) => units.filter((u) => parentOf(u) === null);
 export const childrenOf = (units, id) => units.filter((u) => parentOf(u) === id);
 export const hasChildren = (units, id) => units.some((u) => parentOf(u) === id);
-export const branchesOf = (units) => rootsOf(units).filter((u) => hasChildren(units, u.id));
-export const plainRootsOf = (units) => rootsOf(units).filter((u) => !hasChildren(units, u.id));
+/** فرع؟ علامة is_branch (فرع حتى من غير وحدات) أو إن تحته وحدات (للسيرفر اللي لسه ماشغّلش supabase_catalog_branches_direct.sql) */
+export const isBranchUnit = (units, u) => !!u && (u.is_branch === true || hasChildren(units, u.id));
+export const branchesOf = (units) => rootsOf(units).filter((u) => isBranchUnit(units, u));
+export const plainRootsOf = (units) => rootsOf(units).filter((u) => !isBranchUnit(units, u));
 
 // ---------- الترقيم والتجميع ----------
 

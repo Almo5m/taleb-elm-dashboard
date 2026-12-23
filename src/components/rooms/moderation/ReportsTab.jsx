@@ -6,7 +6,7 @@ import { logAction } from '../../../lib/audit';
 import { callRoomRpc, fetchMessagesByIds, fetchProfileMap, fetchRoomNames, loadMessageContext, notifyModerationChanged, personLabel } from '../../../lib/roomsApi';
 import { formatCairoDateTime, roomErrorText } from '../../../lib/rooms';
 import {
-  MODERATION_RPC, REPORT_STATUSES, buildDeleteMessageParams, buildResolveReportParams, categoryInfo, messageState, reportStatusInfo, sortReports,
+  MODERATION_RPC, buildDeleteMessageParams, buildResolveReportParams, categoryInfo, messageState, reportStatusInfo, sortReports,
 } from '../../../lib/roomsModeration';
 import RoomsLoadError from '../RoomsLoadError';
 import DecisionBox from './DecisionBox';

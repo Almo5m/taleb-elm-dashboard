@@ -65,3 +65,14 @@
 | `supabase_rooms_v13_beat_tuning.sql` | تكرار النبضات من الإعدادات (`rooms_study.beat_seconds`، وغيّر `beat_max_gap_seconds` و`recent_seconds` معاه) | عقد الإعدادات متغطّي في اختبار v8..v11 |
 | `supabase_rooms_v14_study_lounge.sql` | صالة المذاكرة: مفتاح العضو المعتّم و`room_study_pulse` والنبض المضغوط | **ماعليهاش اختبار عقد** |
 | `supabase_rooms_v15_no_alias.sql` | إلغاء الاسم المستعار: `room_profiles` اسم حقيقي دايمًا (`alias` فاضي) و`set_room_profile` بيرفضه | الواجهة مابتعرضش alias (`roomsStudy.js`) |
+
+## فرع بدروس مباشرة + استيراد المنهج من اسكريبت + كتم تليجرام (٢٠٢٦-١٢-٢٢)
+شغّلهم بالترتيب ده بعد `supabase_catalog_branches.sql`. كلهم آمنين تشغّلهم أكتر من مرة، وإضافة بس (مفيش بيانات بتتمسح):
+
+| الملف | بيعمل إيه |
+|---|---|
+| `supabase_catalog_branches_direct.sql` | عمود `is_branch`: الفرع يفضل فرع حتى من غير وحدات، ودروسه المباشرة تظهر تحته. بيزوّد مفتاح `is_branch` في `get_catalog_curriculum_v2`. |
+| `supabase_catalog_import.sql` | الدالة `admin_import_catalog_tree` اللي نافذة «استيراد من اسكريبت» بتناديها (ذرّية، أدمن بس، تحقق كامل على السيرفر). |
+| `supabase_telegram_mute_catalog.sql` | بيمنع رسايل التليجرام لإجراءات `catalog_*` و`material_*` (بتفضل في سجل النشاط). |
+
+⚠️ لو شغّلت `supabase_catalog_branches.sql` تاني بعد كده، شغّل `supabase_catalog_branches_direct.sql` تاني بعده.

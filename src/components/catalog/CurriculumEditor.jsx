@@ -6,7 +6,7 @@ import { logAction } from '../../lib/audit';
 import { fetchAll } from '../../lib/fetchAll';
 import { APP_MAX, WARN_VISIBLE, isUniqueViolation, lessonStats, trackLabel } from '../../lib/catalog';
 import {
-  DEFAULT_UNIT_LABEL, TERM_TABS, branchesOf, findDuplicateUnit, formatUnitTitle, hasChildren, lessonCountsByUnit, moveAmong, nextUnitOrder,
+  DEFAULT_UNIT_LABEL, TERM_TABS, branchesOf, findDuplicateUnit, formatUnitTitle, isBranchUnit, lessonCountsByUnit, moveAmong, nextUnitOrder,
   parentOf, plainRootsOf, reorderUnitRows, termFromSelect, termSelectValue, unitNumbers, unitOrderChanged, unitsOfTerm, validateUnitTitle,
 } from '../../lib/catalogUnits';
 import {
@@ -15,6 +15,7 @@ import {
 import CopyCurriculumDialog from './CopyCurriculumDialog';
 import UnitLessons from './UnitLessons';
 import StudentPreview from './StudentPreview';
+import ImportScriptDialog from './ImportScriptDialog';
 
 const UNIT_DUPLICATE = 'فيه وحدة بنفس الاسم في نفس المادة والترم (قص المسافات وتجاهل حالة الأحرف)';
 const CHILD_DUPLICATE = 'فيه وحدة بنفس الاسم في نفس الفرع والترم (قص المسافات وتجاهل حالة الأحرف)';
@@ -49,7 +50,7 @@ function InlineAdd({ id, placeholder, buttonLabel, withTerm = false, defaultTerm
   );
 }
 
-function NewBranchForm({ branchLabel, disabled, onCreate }) {
+function NewBranchForm({ branchLabel, disabled, directOk, onCreate }) {
   const [branchTitle, setBranchTitle] = useState('');
   const [unitTitle, setUnitTitle] = useState('');
   const [term, setTerm] = useState('1');
@@ -58,10 +59,10 @@ function NewBranchForm({ branchLabel, disabled, onCreate }) {
   };
   return (
     <div className="rounded-xl bg-surface p-3 mb-4">
-      <p className="text-xs text-muted font-semibold mb-2">إضافة {branchLabel} جديد (لازم يبدأ بوحدة واحدة على الأقل، لأن الفرع من غير وحدات بيتحسب وحدة عادية)</p>
+      <p className="text-xs text-muted font-semibold mb-2">إضافة {branchLabel} جديد. أول وحدة اختيارية: سيبها فاضية لو {branchLabel} هتحط فيه دروس على طول من غير وحدات{directOk ? '' : ' (محتاج تشغّل supabase_catalog_branches_direct.sql الأول)'}</p>
       <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
         <input value={branchTitle} onChange={(e) => setBranchTitle(e.target.value)} placeholder={`اسم ${branchLabel} (مثلًا: نحو)`} aria-label={`اسم ${branchLabel}`} className="input-field" disabled={disabled} />
-        <input value={unitTitle} onChange={(e) => setUnitTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} placeholder="اسم أول وحدة جواه" aria-label="اسم أول وحدة" className="input-field" disabled={disabled} />
+        <input value={unitTitle} onChange={(e) => setUnitTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}  placeholder="اسم أول وحدة جواه (اختياري)" aria-label="اسم أول وحدة (اختياري)" className="input-field" disabled={disabled} />
         <select value={term} onChange={(e) => setTerm(e.target.value)} disabled={disabled} className="input-field w-auto" aria-label="ترم الوحدة">
           {TERM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
@@ -71,7 +72,7 @@ function NewBranchForm({ branchLabel, disabled, onCreate }) {
   );
 }
 
-// محرر منهج مادة: مادة ← [فرع] ← وحدات (حسب الترم) ← دروس. الفرع بيتكوّن لما تضيف له أول وحدة (من تبويب «الفروع» أو زرار «حوّلها لفرع»).
+// محرر منهج مادة: مادة ← [فرع] ← وحدات (حسب الترم) ← دروس. الفرع صف عليه is_branch (حتى من غير وحدات: دروسه مباشرة)، أو صف تحته وحدات.
 // قبل الفروع كانت: مادة ← وحدات (حسب الترم) ← دروس. الترتيب ثابت في التطبيق وبتحدده انت،
 // والرقم بيتحسب تلقائي من الترتيب جوه كل ترم (المعاينة جنب كل وحدة هي اللي هيشوفها الطالب).
 export default function CurriculumEditor({ subject, subjects, onChanged, onClose }) {
@@ -97,6 +98,8 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
   const [busy, setBusy] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [directOk, setDirectOk] = useState(true); // السيرفر شغّل supabase_catalog_branches_direct.sql؟ (فرع من غير وحدات)
 
   const audit = (action, details) => logAction({ adminId: me?.id, adminName: me?.name || 'أدمن', action, targetType: 'catalog_subject', targetId: subject.id, details });
 
@@ -108,11 +111,15 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
     if (u.error || l.error) toast('تعذّر تحميل منهج المادة', 'error', u.error || l.error);
     setUnits(u.data || []); setSavedUnits(u.data || []);
     setLessons(l.data || []); setSavedLessons(l.data || []);
+    if (!u.error) {
+      if ((u.data || []).length) setDirectOk('is_branch' in u.data[0]);
+      else setDirectOk(!(await supabase.from('catalog_units').select('is_branch').limit(1)).error);
+    }
     return u.data || [];
   };
 
   useEffect(() => {
-    setUnits(null); setLessons(null); setTab('1'); setOpenUnit(null); setConvertId(null); setNewTitle(''); setEditingId(null); setCopyOpen(false);
+    setUnits(null); setLessons(null); setTab('1'); setOpenUnit(null); setConvertId(null); setNewTitle(''); setEditingId(null); setCopyOpen(false); setImportOpen(false); setPreviewOpen(false);
     load().then((data) => {
       // مادة كلها فروع: نفتح تبويب الفروع من الأول
       if (branchesOn && branchesOf(data).length > 0 && plainRootsOf(data).length === 0) setTab('branches');
@@ -179,32 +186,55 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
   const createBranch = async (branchTitle, unitTitle, term) => {
     const bProblem = validateBranchTitle(branchTitle, branchLabel);
     if (bProblem) { toast(bProblem, 'error'); return false; }
-    const uProblem = validateUnitTitle(unitTitle);
-    if (uProblem) { toast(uProblem, 'error'); return false; }
-    if (findDuplicateUnit(allUnits, branchTitle, null)) { toast(BRANCH_DUPLICATE, 'error'); return false; }
-    setBusy(true);
     const bt = branchTitle.trim();
     const ut = unitTitle.trim();
-    const root = await supabase.from('catalog_units').insert({ subject_id: subject.id, title: bt, term: null, sort_order: nextUnitOrder(allUnits), is_active: true }).select('id').single();
-    if (root.error) { setBusy(false); toast(isUniqueViolation(root.error) ? BRANCH_DUPLICATE : failure(root.error, `تعذّرت إضافة ${branchLabel}`), 'error', root.error); return false; }
-    const child = await supabase.from('catalog_units').insert({ subject_id: subject.id, parent_id: root.data.id, title: ut, term, sort_order: nextUnitOrder(allUnits) + 1, is_active: true });
-    if (child.error) {
-      const cleanup = await supabase.from('catalog_units').delete().eq('id', root.data.id); // من غير وحدة بيبقى وحدة عادية، فنمسحه
-      setBusy(false);
-      toast(failure(child.error, 'تعذّرت إضافة أول وحدة') + (cleanup.error ? `. و${branchLabel} فضل كوحدة عادية، امسحه يدويًا` : ''), 'error', child.error);
-      if (cleanup.error) await reload();
+    if (ut) {
+      const uProblem = validateUnitTitle(unitTitle);
+      if (uProblem) { toast(uProblem, 'error'); return false; }
+    } else if (!directOk) {
+      toast(`${branchLabel} من غير وحدات محتاج تشغّل supabase_catalog_branches_direct.sql على Supabase الأول`, 'error');
       return false;
     }
+    if (findDuplicateUnit(allUnits, branchTitle, null)) { toast(BRANCH_DUPLICATE, 'error'); return false; }
+    setBusy(true);
+    const root = await supabase.from('catalog_units').insert({ subject_id: subject.id, title: bt, term: null, sort_order: nextUnitOrder(allUnits), is_active: true, ...(directOk ? { is_branch: true } : {}) }).select('id').single();
+    if (root.error) { setBusy(false); toast(isUniqueViolation(root.error) ? BRANCH_DUPLICATE : failure(root.error, `تعذّرت إضافة ${branchLabel}`), 'error', root.error); return false; }
+    if (ut) {
+      const child = await supabase.from('catalog_units').insert({ subject_id: subject.id, parent_id: root.data.id, title: ut, term, sort_order: nextUnitOrder(allUnits) + 1, is_active: true });
+      if (child.error) {
+        const cleanup = await supabase.from('catalog_units').delete().eq('id', root.data.id); // الإضافة كلها أو ولا حاجة
+        setBusy(false);
+        toast(failure(child.error, 'تعذّرت إضافة أول وحدة') + (cleanup.error ? `. و${branchLabel} اتضاف من غير وحدات، امسحه يدويًا لو مش عايزه` : ''), 'error', child.error);
+        if (cleanup.error) await reload();
+        return false;
+      }
+    }
     setBusy(false);
-    audit('catalog_unit_add', `إضافة ${branchLabel} \"${bt}\" بوحدة \"${ut}\" (${TERM_TABS.find((x) => x.term === term).label}) إلى \"${subject.subject_name}\"`);
-    toast(`اتضاف ${branchLabel} \"${bt}\"`);
+    audit('catalog_unit_add', ut
+      ? `إضافة ${branchLabel} "${bt}" بوحدة "${ut}" (${TERM_TABS.find((x) => x.term === term).label}) إلى "${subject.subject_name}"`
+      : `إضافة ${branchLabel} "${bt}" (من غير وحدات) إلى "${subject.subject_name}"`);
+    toast(`اتضاف ${branchLabel} "${bt}"${ut ? '' : '. ضيف دروسه من زرار «دروس ' + branchLabel + ' مباشرة»'}`);
     await reload();
     return true;
   };
 
+  // تحويل وحدة عادية لفرع من غير وحدات (دروسها بتفضل دروس الفرع المباشرة)
+  const convertToEmptyBranch = async (unit) => {
+    if (!directOk) { toast('محتاج تشغّل supabase_catalog_branches_direct.sql على Supabase الأول', 'error'); return; }
+    setBusy(true);
+    const { error } = await supabase.from('catalog_units').update({ is_branch: true }).eq('id', unit.id);
+    setBusy(false);
+    if (error) { toast(failure(error, `تعذّر التحويل لـ${branchLabel}`), 'error', error); return; }
+    audit('catalog_unit_edit', `تحويل "${unit.title}" لـ${branchLabel} من غير وحدات في "${subject.subject_name}"`);
+    toast(`اتحوّلت لـ${branchLabel}. شوفها في تبويب «الفروع»`);
+    setConvertId(null);
+    setTab('branches');
+    await reload();
+  };
+
   // ---------- تعديل ----------
   const saveTitle = async (unit) => {
-    const branch = hasChildren(allUnits, unit.id);
+    const branch = isBranchUnit(allUnits, unit);
     const problem = branch ? validateBranchTitle(editTitle, branchLabel) : validateUnitTitle(editTitle);
     if (problem) { toast(problem, 'error'); return; }
     const title = editTitle.trim();
@@ -246,7 +276,7 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
   };
 
   const toggleActive = async (unit) => {
-    const branch = hasChildren(allUnits, unit.id);
+    const branch = isBranchUnit(allUnits, unit);
     if (branch && unit.is_active) {
       const n = allUnits.filter((u) => parentOf(u) === unit.id && u.is_active).length;
       const ok = await confirm(`إخفاء ${branchLabel} \"${unit.title}\" بيخفي كل وحداته الظاهرة (${n}) عن الطلاب. ماحدش بيتمسح، وبترجع بإظهاره تاني. تكمّل؟`, { confirmLabel: 'إخفاء' });
@@ -263,9 +293,10 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
   const removeUnit = async (unit) => {
     const c = counts[unit.id] || { visible: 0, hidden: 0 };
     const n = c.visible + c.hidden;
+    const what = isBranchUnit(allUnits, unit) ? branchLabel : 'الوحدة';
     const ok = await confirm(
-      `هتمسح الوحدة \"${unit.title}\" نهائيًا.\nدروسها (${n}${c.hidden ? `، منهم ${c.hidden} مخفي` : ''}) مش هتتمسح: هتبقى \"من غير وحدة\" وهتظهر للطلاب كدروس قديمة.\nالإخفاء أفضل دايمًا. متأكد؟`,
-      { danger: true, confirmLabel: 'مسح الوحدة' }
+      `هتمسح ${what} \"${unit.title}\" نهائيًا.\nدروسها (${n}${c.hidden ? `، منهم ${c.hidden} مخفي` : ''}) مش هتتمسح: هتبقى \"من غير وحدة\" وهتظهر للطلاب كدروس قديمة.\nالإخفاء أفضل دايمًا. متأكد؟`,
+      { danger: true, confirmLabel: `مسح ${what}` }
     );
     if (!ok) return;
     setBusy(true);
@@ -368,8 +399,9 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
 
         {convertId === u.id && (
           <div className="mt-3 rounded-lg bg-surface p-3">
-            <p className="text-xs text-muted mb-2">«{u.title}» هتبقى {branchLabel} بأول وحدة تضيفها تحتها. دروسها الحالية بتفضل دروس {branchLabel} مباشرة.</p>
-            <InlineAdd placeholder="اسم أول وحدة تحتها" buttonLabel="تحويل" withTerm disabled={locked} onSubmit={(title, term) => addChild(u, title, term, true)} />
+            <p className="text-xs text-muted mb-2">«{u.title}» هتبقى {branchLabel}. دروسها الحالية بتفضل دروس {branchLabel} مباشرة، وتقدر تضيف وحدات تحتها دلوقتي أو بعدين.</p>
+            <InlineAdd placeholder="اسم أول وحدة تحتها" buttonLabel="تحويل بوحدة" withTerm disabled={locked} onSubmit={(title, term) => addChild(u, title, term, true)} />
+            <button onClick={() => convertToEmptyBranch(u)} disabled={locked || !directOk} className="btn-ghost !px-3 !py-1 text-xs mt-2" title={directOk ? '' : 'شغّل supabase_catalog_branches_direct.sql الأول'}>تحويل من غير وحدات (دروس مباشرة بس)</button>
           </div>
         )}
 
@@ -406,7 +438,9 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
           <button onClick={() => setUnits((prev) => moveAmong(prev, branches, b.id, 1))} disabled={busy || i === branches.length - 1} className="btn-ghost !px-2 !py-1 text-xs" aria-label="تحت" title="تحت">▼</button>
           <button onClick={() => { setEditingId(b.id); setEditTitle(b.title); }} disabled={locked} className="btn-ghost !px-2.5 !py-1 text-xs">تعديل</button>
           <button onClick={() => toggleActive(b)} disabled={locked} className="btn-ghost !px-2.5 !py-1 text-xs">{b.is_active ? 'إخفاء' : 'إظهار'}</button>
-          <button disabled className="btn-ghost !px-2.5 !py-1 text-xs opacity-50" title={`مينفعش تمسح ${branchLabel} تحته وحدات: انقلها أو امسحها الأول`}>مسح</button>
+          {childCount === 0
+            ? <button onClick={() => removeUnit(b)} disabled={locked} className="btn-ghost !px-2.5 !py-1 text-xs text-coral-dark">مسح</button>
+            : <button disabled className="btn-ghost !px-2.5 !py-1 text-xs opacity-50" title={`مينفعش تمسح ${branchLabel} تحته وحدات: انقلها أو امسحها الأول`}>مسح</button>}
           <button onClick={() => setOpenUnit(open ? null : b.id)} className="btn-ghost !px-3 !py-1 text-xs mr-auto" aria-expanded={open}>
             {open ? 'إخفاء الدروس المباشرة' : `دروس ${branchLabel} مباشرة (${c.visible + c.hidden})`}
           </button>
@@ -414,6 +448,7 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
         {open && <div className="mb-3"><UnitLessons key={b.id} unit={b} {...lessonProps} /></div>}
 
         <div className="space-y-3 pr-3 border-r-2 border-surface-line">
+          {childCount === 0 && <p className="text-[11px] text-muted">{branchLabel} من غير وحدات: دروسه بتتضاف عليه مباشرة من زرار «دروس {branchLabel} مباشرة»، ولو احتجت وحدات ضيفها من تحت.</p>}
           {groups.map((g) => (
             <div key={g.key}>
               <p className="text-xs font-semibold text-muted mb-1.5">{g.label}</p>
@@ -445,9 +480,13 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
         <Stamp tone="forest">{stat.visible} درس ظاهر</Stamp>
         <Stamp tone="ink">{stat.hidden} مخفي</Stamp>
         <span className="text-xs text-muted">{summary.plain + summary.children} وحدة{summary.branches ? ` · ${summary.branches} ${branchLabel}` : ''}</span>
-        <button onClick={() => setPreviewOpen((v) => !v)} className="btn-ghost !px-3 !py-1 text-xs mr-auto" aria-expanded={previewOpen}>شوف زي الطالب</button>
+        <button onClick={() => setImportOpen((v) => !v)} className="btn-ghost !px-3 !py-1 text-xs mr-auto" disabled={lessons === null || units === null || unitsDirty} aria-expanded={importOpen} title={unitsDirty ? 'احفظ ترتيب الوحدات الأول' : ''}>استيراد من اسكريبت</button>
+        <button onClick={() => setPreviewOpen((v) => !v)} className="btn-ghost !px-3 !py-1 text-xs" aria-expanded={previewOpen}>شوف زي الطالب</button>
         <button onClick={() => setCopyOpen((v) => !v)} className="btn-ghost !px-3 !py-1 text-xs" disabled={lessons === null || units === null}>نسخ المنهج لمواد تانية</button>
       </div>
+      {importOpen && units !== null && lessons !== null && (
+        <ImportScriptDialog subject={subject} units={savedUnits} lessons={savedLessons} branchesOn={branchesOn} branchLabel={branchLabel} audit={audit} onClose={() => setImportOpen(false)} onImported={reload} />
+      )}
       {previewOpen && <StudentPreview key={`${subject.id}-${savedUnits.length}-${savedLessons.length}`} subjectId={subject.id} onClose={() => setPreviewOpen(false)} />}
 
       {stat.visible > WARN_VISIBLE && (
@@ -499,9 +538,9 @@ export default function CurriculumEditor({ subject, subjects, onChanged, onClose
             </>
           ) : tab === 'branches' ? (
             <>
-              <NewBranchForm branchLabel={branchLabel} disabled={locked} onCreate={createBranch} />
+              <NewBranchForm branchLabel={branchLabel} disabled={locked} directOk={directOk} onCreate={createBranch} />
               {branches.length === 0 ? (
-                <p className="text-sm text-muted">مفيش {branchLabel} في المادة دي. {branchLabel === DEFAULT_BRANCH_LABEL ? 'الفرع' : branchLabel} بيتكوّن بأول وحدة تتحط تحته (من النموذج فوق، أو من زرار «حوّلها» على وحدة موجودة).</p>
+                <p className="text-sm text-muted">مفيش {branchLabel} في المادة دي. ضيف {branchLabel} من النموذج فوق (بوحدة أو من غيرها)، أو استورد شجرة كاملة من زرار «استيراد من اسكريبت».</p>
               ) : (
                 <ol className="space-y-4">{branches.map((b, i) => renderBranch(b, i))}</ol>
               )}
