@@ -12,8 +12,13 @@ export const callRoomRpc = (name, params) => supabase.rpc(name, params);
  * لو عمود لسه مش موجود (42703) بنرجع للأقل منه بدل ما الجدول كله يفشل.
  */
 async function loadSeatPrices() {
+  const base = 'id, seat_price, reward_seat_quota, reward_seats_used, session_max_minutes, daily_tasks_count';
+  // hall_enabled (supabase_rooms_hall.sql) و cover_url (supabase_rooms_cover.sql): كل واحد ممكن يكون لسه مش متشغّل
   for (const columns of [
-    'id, seat_price, reward_seat_quota, reward_seats_used, session_max_minutes, daily_tasks_count',
+    `${base}, hall_enabled, cover_url`,
+    `${base}, cover_url`,
+    `${base}, hall_enabled`,
+    base,
     'id, seat_price, reward_seat_quota, reward_seats_used',
     'id, seat_price',
   ]) {
@@ -34,7 +39,8 @@ export async function loadRoomsOverview() {
   return {
     rooms: rooms.map((r) => {
       const extra = prices.map[r.id] || {};
-      return { ...r, seatPrice: extra.seat_price ?? null, rewardQuota: extra.reward_seat_quota ?? null, rewardUsed: extra.reward_seats_used ?? null, sessionMaxMinutes: extra.session_max_minutes ?? null, dailyTasksCount: extra.daily_tasks_count ?? null };
+      return { ...r, seatPrice: extra.seat_price ?? null, rewardQuota: extra.reward_seat_quota ?? null, rewardUsed: extra.reward_seats_used ?? null, sessionMaxMinutes: extra.session_max_minutes ?? null, dailyTasksCount: extra.daily_tasks_count ?? null,
+        hallEnabled: typeof extra.hall_enabled === 'boolean' ? extra.hall_enabled : null, coverUrl: extra.cover_url ?? null };
     }),
     error: null,
   };
@@ -115,6 +121,12 @@ export async function fetchRoomNames(ids) {
 }
 
 const MESSAGE_COLUMNS = 'id, room_id, author_id, body, kind, is_pinned, hidden_at, hidden_reason, deleted_at, created_at';
+// edited_at من supabase_rooms_chat_edit.sql: لو لسه مش موجود (42703) بنرجع للأعمدة القديمة بدل ما الشاشة تفشل
+const MESSAGE_COLUMNS_EDITED = `${MESSAGE_COLUMNS}, edited_at`;
+const withEditedFallback = async (run) => {
+  const res = await run(MESSAGE_COLUMNS_EDITED);
+  return res.error?.code === '42703' ? run(MESSAGE_COLUMNS) : res;
+};
 
 /** رسايل بالـid (الأدمن بيشوف المخفي والمحذوف كمان) */
 export async function fetchMessagesByIds(ids) {
@@ -122,7 +134,7 @@ export async function fetchMessagesByIds(ids) {
   const map = {};
   if (unique.length === 0) return { map, error: null };
   const { error } = await inChunks(unique, async (part) => {
-    const res = await supabase.from('room_messages').select(MESSAGE_COLUMNS).in('id', part);
+    const res = await withEditedFallback((cols) => supabase.from('room_messages').select(cols).in('id', part));
     (res.data || []).forEach((m) => { map[m.id] = m; });
     return res;
   });
@@ -131,9 +143,11 @@ export async function fetchMessagesByIds(ids) {
 
 /** رسايل الغرفة الأحدث الأول (من الجدول مباشرة: فيها المخفي والمحذوف للأدمن). beforeId للصفحة الأقدم. */
 export async function loadRoomMessages(roomId, { beforeId = null, size = 50 } = {}) {
-  let query = supabase.from('room_messages').select(MESSAGE_COLUMNS).eq('room_id', roomId).order('id', { ascending: false }).limit(size);
-  if (beforeId !== null) query = query.lt('id', beforeId);
-  const { data, error } = await query;
+  const { data, error } = await withEditedFallback((cols) => {
+    let query = supabase.from('room_messages').select(cols).eq('room_id', roomId).order('id', { ascending: false }).limit(size);
+    if (beforeId !== null) query = query.lt('id', beforeId);
+    return query;
+  });
   return error ? { rows: [], error } : { rows: data || [], hasMore: (data || []).length === size, error: null };
 }
 
@@ -166,4 +180,11 @@ export async function countModerationBacklog() {
   if (reports.error || removals.error) return null;
   // طلبات السعة من v5: لو الجدول لسه مش موجود نتجاهلها بدل ما الشارة كلها تختفي
   return (reports.count || 0) + (removals.count || 0) + (capacity.error ? 0 : capacity.count || 0);
+}
+
+/** النص الأصلي قبل أول تعديل (للأدمن بس: جدول room_message_edits). بيرجّع { original, at, error } و original=null لو مفيش. */
+export async function fetchMessageOriginal(messageId) {
+  const { data, error } = await supabase.from('room_message_edits').select('body_original, first_edited_at').eq('message_id', messageId).maybeSingle();
+  if (error) return { original: null, at: null, error };
+  return { original: data?.body_original ?? null, at: data?.first_edited_at ?? null, error: null };
 }

@@ -76,3 +76,12 @@
 | `supabase_telegram_mute_catalog.sql` | بيمنع رسايل التليجرام لإجراءات `catalog_*` و`material_*` (بتفضل في سجل النشاط). |
 
 ⚠️ لو شغّلت `supabase_catalog_branches.sql` تاني بعد كده، شغّل `supabase_catalog_branches_direct.sql` تاني بعده.
+
+## الصالة المفتوحة + صورة الغرفة + تعديل الرسايل (٢٠٢٦-١٢-٢٣)
+جايين من تطبيق الطالب، وبيتشغّلوا بعد `supabase_rooms_v1..v15`. كلهم آمنين تشغّلهم أكتر من مرة:
+
+| الملف | بيعمل إيه |
+|---|---|
+| `supabase_rooms_hall.sql` | الصالة: `admin_get_hall_rules` و`admin_set_hall_rules` و`admin_set_room_hall`، وعمود `rooms.hall_enabled`، والحد اليومي، وترتيب النهاردة/الأسبوع/الشهر. |
+| `supabase_rooms_chat_edit.sql` | تعديل الطالب لرسالته: `edited_at` وجدول `room_message_edits` (النص الأصلي، أدمن بس). |
+| `supabase_rooms_cover.sql` | عمود `rooms.cover_url` وbucket `room-covers` (عام للقراءة، ٢ ميجا، أدمن بس للكتابة) و`admin_set_room_cover`. |

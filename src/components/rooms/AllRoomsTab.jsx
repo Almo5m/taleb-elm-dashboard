@@ -6,6 +6,7 @@ import { loadCompletions, loadRoomsOverview } from '../../lib/roomsApi';
 import { MANAGEABLE_STATUSES, completionLabel } from '../../lib/roomsContent';
 import { ROOM_KINDS, ROOM_STATUSES, audienceLabel, filterRooms, formatCairoDateTime, kindLabel } from '../../lib/rooms';
 import RoomDetail from './RoomDetail';
+import { safeCoverUrl } from '../../lib/roomsHall';
 import RoomStatusBadge from './RoomStatusBadge';
 import RoomsLoadError from './RoomsLoadError';
 
@@ -73,7 +74,11 @@ export default function AllRoomsTab() {
               {visible.map((r) => (
                 <tr key={r.id} onClick={() => open(r.id)} className="cursor-pointer hover:bg-surface transition">
                   <td className="py-2.5 px-3 font-semibold">
-                    <button type="button" onClick={(e) => { e.stopPropagation(); open(r.id); }} className="text-right hover:underline" dir="auto">{r.name || 'من غير اسم'}</button>
+                    <div className="flex items-center gap-2">
+                      {safeCoverUrl(r.coverUrl) && <img src={safeCoverUrl(r.coverUrl)} alt="" loading="lazy" className="w-8 h-8 rounded-lg object-cover shrink-0" />}
+                      <button type="button" onClick={(e) => { e.stopPropagation(); open(r.id); }} className="text-right hover:underline" dir="auto">{r.name || 'من غير اسم'}</button>
+                      {r.hallEnabled === false && <span className="text-[10px] font-semibold text-coral-dark bg-coral/10 rounded-full px-2 py-0.5 shrink-0">الصالة مقفولة</span>}
+                    </div>
                   </td>
                   <td className="py-2.5 px-3">{kindLabel(r.kind)}</td>
                   <td className="py-2.5 px-3"><RoomStatusBadge status={r.status} /></td>

@@ -19,6 +19,7 @@ import RoomChatPanel from './RoomChatPanel';
 import RoomChallengesPanel from './RoomChallengesPanel';
 import RoomActivityPanel from './RoomActivityPanel';
 import RoomStudyPanel from './RoomStudyPanel';
+import RoomCoverCard from './RoomCoverCard';
 
 // السيرفر بيرفض تغيير حالة الطلبات (قبل القبول أو بعد الرفض)
 const LOCKED_STATUSES = ['pending_approval', 'rejected'];
@@ -43,6 +44,8 @@ export default function RoomDetail({ room, onBack, onChanged }) {
   const [tab, setTab] = useState('members');
   const [nextStatus, setNextStatus] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const audit = (action, details) => logAction({ adminId: me?.id, adminName: me?.name || 'أدمن', action, targetType: 'room', targetId: room.id, details });
 
   const changeStatus = async () => {
     if (!nextStatus) return;
@@ -89,6 +92,7 @@ export default function RoomDetail({ room, onBack, onChanged }) {
           <p className="font-messiri font-bold text-xl min-w-0" dir="auto">{room.name || 'غرفة من غير اسم'}</p>
           <RoomStatusBadge status={room.status} />
         </div>
+        <RoomCoverCard room={room} onChanged={onChanged} audit={audit} />
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 mt-4 text-sm">
           {facts.map(([label, value]) => (
             <div key={label} className="min-w-0"><dt className="text-[11px] text-muted font-semibold">{label}</dt><dd className="truncate"><bdi>{value}</bdi></dd></div>

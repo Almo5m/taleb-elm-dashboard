@@ -11,6 +11,7 @@ import {
   normalizeSessionMember, validateDailyCount, validateSessionMaxHours,
 } from '../../lib/roomsStudy';
 import RoomsLoadError from './RoomsLoadError';
+import RoomHallToggle from './RoomHallToggle';
 
 // جلسات المذاكرة في الغرفة: أقصى مدة للجلسة، عدد المهام اليومية، وآخر ٢٠ جلسة (بالهوية الحقيقية للأعضاء، للإدارة بس) مع إنهاء جلسة.
 // عناوين مهام الطلاب مش بتتعرض هنا (خاصة بأصحابها عن قصد)، وأرقام التراكمات للطلاب جوه الغرفة بس.
@@ -77,6 +78,7 @@ export default function RoomStudyPanel({ room, onChanged }) {
 
   return (
     <div className="space-y-6">
+      <RoomHallToggle room={room} onChanged={onChanged} audit={audit} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-surface rounded-xl p-4">
           <label className="text-xs text-muted font-semibold" htmlFor="study-max">أقصى مدة لجلسة (بالساعات، من {SESSION_MAX_MIN / 60} لـ {SESSION_MAX_MAX / 60})</label>

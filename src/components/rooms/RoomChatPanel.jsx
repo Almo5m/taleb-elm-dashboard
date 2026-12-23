@@ -10,6 +10,7 @@ import {
 } from '../../lib/roomsModeration';
 import { canManageContent } from '../../lib/roomsContent';
 import RoomsLoadError from './RoomsLoadError';
+import OriginalText from './OriginalText';
 
 // محادثة الغرفة للأدمن: كل الرسايل من الجدول مباشرة (بما فيها المخفي والمحذوف)، حذف مباشر،
 // ونشر وتثبيت إعلانات (الغرف العامة مالهاش صاحب فالأدمن هو اللي بينشر فيها).
@@ -130,6 +131,7 @@ export default function RoomChatPanel({ room }) {
                   )}
                 </div>
                 <p className="text-sm mt-1 whitespace-pre-wrap break-words" dir="auto">{m.body}</p>
+                {m.edited_at && <div className="mt-1"><span className="text-[11px] text-muted">معدّلة {formatCairoDateTime(m.edited_at)} · </span><OriginalText messageId={m.id} /></div>}
               </li>
             );
           })}
